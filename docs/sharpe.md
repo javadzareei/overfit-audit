@@ -1,0 +1,102 @@
+# Sharpe ratio inference (PSR, DSR, MinTRL)
+
+`overfit_audit.sharpe` estimates how likely a strategy's observed Sharpe ratio
+exceeds a fixed benchmark (Probabilistic Sharpe Ratio) or exceeds the best
+result expected from `N` no-skill trials (Deflated Sharpe Ratio), accounting
+for non-normal skewness and kurtosis.
+
+All Sharpe ratios in this module are **per period** (never annualised
+internally). Kurtosis is **Pearson** (non-excess) kurtosis, equal to 3 for a
+normal distribution.
+
+## Formulas
+
+For $T$ per-period returns $r_1, \dots, r_T$ with sample mean $\bar r$, sample
+standard deviation $s$ (`ddof=1`), skewness $\hat\gamma_3$, and Pearson
+kurtosis $\hat\gamma_4$:
+
+- **Per-period Sharpe ratio** (`sharpe_ratio`):
+
+  $$
+  \widehat{\mathrm{SR}} = \frac{\bar r}{s}.
+  $$
+
+- **Asymptotic standard error** (`sharpe_std_error`, Mertens 2002):
+
+  $$
+  \widehat{\sigma}(\widehat{\mathrm{SR}}) =
+  \sqrt{\frac{1 - \hat\gamma_3 \widehat{\mathrm{SR}} + \frac{\hat\gamma_4 - 1}{4}\widehat{\mathrm{SR}}^2}{T - 1}}.
+  $$
+
+- **Probabilistic Sharpe ratio** (`psr_from_stats`, `probabilistic_sharpe_ratio`):
+
+  $$
+  \mathrm{PSR}(\mathrm{SR}^*) =
+  \Phi\!\left(\frac{\widehat{\mathrm{SR}} - \mathrm{SR}^*}{\widehat{\sigma}(\widehat{\mathrm{SR}})}\right),
+  $$
+
+  where $\Phi$ is the standard normal CDF.
+
+- **Minimum track record length** (`min_track_record_length`): smallest $T$ for
+  which $\mathrm{PSR}(\mathrm{SR}^*) \ge 1 - \alpha$ ($0 < \alpha < 0.5$):
+
+  $$
+  \mathrm{MinTRL} =
+  1 + \left(1 - \hat\gamma_3 \widehat{\mathrm{SR}} + \frac{\hat\gamma_4 - 1}{4}\widehat{\mathrm{SR}}^2\right)
+  \left(\frac{z_{1-\alpha}}{\widehat{\mathrm{SR}} - \mathrm{SR}^*}\right)^2.
+  $$
+
+  Returns `inf` when $\widehat{\mathrm{SR}} \le \mathrm{SR}^*$.
+
+- **Expected maximum Sharpe under no skill** (`expected_max_standard_normal`,
+  `expected_max_sharpe`):
+
+  $$
+  \mathrm{SR}_0 = \mu_{\mathrm{SR}} + \sqrt{V(\widehat{\mathrm{SR}})}\, E[\max_{1 \le k \le N} Z_k],
+  \qquad Z_k \stackrel{\text{iid}}{\sim} \mathcal{N}(0, 1).
+  $$
+
+  `method="exact"` (default) computes $E[\max Z_k]$ by numerical integration
+  and is exact for any real $N \ge 1$. `method="approx"` uses the
+  Euler-Mascheroni closed-form approximation from Bailey and Lopez de Prado
+  (2014):
+
+  $$
+  E[\max_{1 \le k \le N} Z_k] \approx (1 - \gamma)\,\Phi^{-1}(1 - 1/N) + \gamma\,\Phi^{-1}(1 - 1/(Ne)).
+  $$
+
+- **Deflated Sharpe ratio** (`dsr_from_stats`, `deflated_sharpe_ratio`):
+
+  $$
+  \mathrm{DSR} = \mathrm{PSR}(\mathrm{SR}_0).
+  $$
+
+- **Unit conversion**: `annualise(sr, periods_per_year)` multiplies by
+  $\sqrt{\text{periods\_per\_year}}$; `deannualise(sr, periods_per_year)`
+  divides by $\sqrt{\text{periods\_per\_year}}$.
+
+## Pitfalls
+
+- **Mixing annualised and per-period Sharpe ratios**: passing an annualised
+  Sharpe with daily `n_obs` inflates PSR and DSR dramatically. Convert with
+  `deannualise` before calling `*_from_stats`.
+- **Excess vs. Pearson kurtosis**: passing excess kurtosis (0 for normal)
+  instead of Pearson kurtosis (3 for normal) understates the variance term and
+  can trigger an inconsistent-moments `ValueError`.
+- **Undercounting `n_trials`**: count every strategy or parameter set tried,
+  including variants discarded early.
+- **Serial correlation**: the Mertens variance term assumes IID period returns;
+  for strongly autocorrelated returns, pair DSR with the stationary-bootstrap
+  tests in `overfit_audit.bootstrap`.
+
+## References
+
+- Bailey, D. H. and Lopez de Prado, M. (2012). *The Sharpe ratio efficient
+  frontier*. Journal of Risk 15(2), 3–44.
+- Bailey, D. H. and Lopez de Prado, M. (2014). *The deflated Sharpe ratio:
+  correcting for selection bias, backtest overfitting and non-normality*.
+  Journal of Portfolio Management 40(5), 94–107.
+- Mertens, E. (2002). *Comments on variance of the IID estimator in Lo (2002)*.
+  Working paper.
+- Lo, A. W. (2002). *The statistics of Sharpe ratios*. Financial Analysts
+  Journal 58(4), 36–52.

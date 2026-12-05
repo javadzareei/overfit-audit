@@ -1,0 +1,101 @@
+# Whole-search overfitting audit
+
+`audit(returns, selected=None, benchmark=0.0, n_trials=None, n_boot=2000, pbo_blocks=16, seed=0)`
+runs the library's main multiple-testing and overfitting diagnostics in one call
+and returns a frozen `AuditReport`.
+
+## Inputs and parameters
+
+- `returns`: a `T x N` matrix (NumPy array or pandas DataFrame) of per-period
+  returns in chronological order, or a 1-D series for a single trial. DataFrame
+  column labels are kept as trial names; otherwise columns are named
+  `"trial_0"`, `"trial_1"`, ...
+- `selected`: column label or zero-based integer index of the chosen trial.
+  Defaults to the column with the highest per-period Sharpe ratio (ties broken
+  by lowest column index).
+- `benchmark`: scalar or length-`T` benchmark return series passed to White's
+  Reality Check, Hansen's SPA test, and Romano-Wolf StepM.
+- `n_trials`: total number of trials evaluated during the search, including
+  variants discarded without saving their returns. Defaults to the number of
+  supplied columns `N` and must satisfy `n_trials >= N`.
+- `n_boot`: number of stationary-bootstrap replications for Reality Check, SPA,
+  and StepM. All three tests share the same Politis-White average optimal block
+  length.
+- `pbo_blocks`: even integer `>= 4` specifying the number of CSCV blocks. PBO
+  is skipped with a note when `T < 4 * pbo_blocks` or `N < 2`.
+- `seed`: integer or `numpy.random.Generator` controlling the bootstrap draws.
+
+## What the report computes
+
+For the selected trial $s$ with per-period returns $r_{1,s}, \dots, r_{T,s}$:
+
+1. **Per-period Sharpe ratio**: $\widehat{\mathrm{SR}}_s = \bar r_s / s_s$
+   (sample standard deviation with `ddof=1`, never annualised).
+2. **Probabilistic Sharpe ratio** against zero: $\mathrm{PSR}(0)$ from
+   `overfit_audit.sharpe.probabilistic_sharpe_ratio`.
+3. **Deflated Sharpe ratio (primary)**: $\mathrm{DSR}$ computed with raw
+   `n_trials` and cross-trial Sharpe variance estimated across the `N` supplied
+   columns (when `N = n_trials = 1`, `SR_0 = 0` and `DSR = PSR(0)`).
+4. **Deflated Sharpe ratio (secondary, effective N)**: $\mathrm{DSR}$ using the
+   eigenvalue participation ratio $N_{\mathrm{eff}}$ from
+   `overfit_audit.trials.effective_n(returns, method="eigen")`, scaled by
+   `n_trials / N` when `n_trials > N`:
+
+   $$
+   N_{\mathrm{eff,scaled}} = N_{\mathrm{eff}} \cdot \frac{n_{\mathrm{trials}}}{N}.
+   $$
+
+   This line is always marked as optimistic when `N` is not much smaller than
+   `T`; the plain-language notes are driven by the primary raw-`n_trials` DSR.
+5. **Probability of backtest overfitting**: `overfit_audit.pbo.cscv` with
+   `n_blocks=pbo_blocks`, or `None` with an explanatory `pbo_note` when
+   `T < 4 * pbo_blocks` or `N < 2`.
+6. **Data-snooping bootstrap tests**: `reality_check`, `spa` (lower, consistent,
+   and upper p-values), and `stepm` at `alpha = 0.05`.
+
+## Output formats
+
+- `AuditReport.to_markdown()` returns one Markdown table summarising every
+  check followed by short plain-language notes grounded directly in the numbers.
+- `AuditReport.to_dict()` returns a JSON-safe dictionary containing all summary
+  numbers, sub-results, and notes.
+
+```python
+from overfit_audit import audit, nulls
+
+returns = nulls.gbm(n_obs=400, n_assets=20, seed=0)
+result = audit(returns, n_trials=100, n_boot=1000, pbo_blocks=8, seed=0)
+print(result.to_markdown())
+```
+
+## Pitfalls
+
+- **Undercounting `n_trials`**: if you ran 300 variants and only kept the top 20
+  return series, pass `n_trials=300`. Omitting discarded trials biases DSR
+  upward and biases PBO, Reality Check, SPA, and StepM toward false positives.
+- **Effective-N downward bias**: the sample eigenvalue participation ratio is
+  biased low unless `N << T`. Treat the effective-N DSR as a secondary
+  diagnostic, never as the main pass/fail gate.
+- **Single-column input with `n_trials > 1`**: cross-trial Sharpe variance
+  cannot be estimated from one return column, so `audit()` raises `ValueError`.
+  Use `sharpe.deflated_sharpe_ratio(..., sr_variance=...)` directly if you have
+  a separate variance estimate.
+- **Units**: Sharpe ratios are per period. Supply excess returns if a nonzero
+  risk-free rate matters for Sharpe, PSR, and DSR.
+
+## References
+
+- Bailey, D. H. and Lopez de Prado, M. (2012). *The Sharpe ratio efficient
+  frontier*. Journal of Risk 15(2), 3–44.
+- Bailey, D. H. and Lopez de Prado, M. (2014). *The deflated Sharpe ratio:
+  correcting for selection bias, backtest overfitting and non-normality*.
+  Journal of Portfolio Management 40(5), 94–107.
+- Bailey, D. H., Borwein, J. M., Lopez de Prado, M. and Zhu, Q. J. (2017).
+  *The probability of backtest overfitting*. Journal of Computational Finance
+  20(4), 39–69.
+- White, H. (2000). *A reality check for data snooping*. Econometrica 68(5),
+  1097–1126.
+- Hansen, P. R. (2005). *A test for superior predictive ability*. Journal of
+  Business and Economic Statistics 23(4), 365–380.
+- Romano, J. P. and Wolf, M. (2005). *Stepwise multiple testing as formalized
+  data snooping*. Econometrica 73(4), 1237–1282.

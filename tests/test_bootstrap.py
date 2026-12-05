@@ -1,0 +1,241 @@
+"""Deterministic checks for the stationary-bootstrap data-snooping tests."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from dataclasses import FrozenInstanceError
+
+import numpy as np
+import pandas as pd
+import pytest
+from arch.bootstrap import SPA, StepM
+from arch.bootstrap import optimal_block_length as arch_optimal_block_length
+from scipy.signal import lfilter
+
+from overfit_audit import _resample
+from overfit_audit.bootstrap import (
+    RealityCheckResult,
+    SPAResult,
+    StepMResult,
+    optimal_block_length,
+    reality_check,
+    spa,
+    stationary_bootstrap_indices,
+    stepm,
+)
+
+
+def test_stationary_bootstrap_indices_is_the_shared_generator() -> None:
+    assert stationary_bootstrap_indices is _resample.stationary_bootstrap_indices
+    indices = stationary_bootstrap_indices(19, 5, 2.5, np.random.default_rng(42))
+    assert indices.shape == (5, 19)
+    np.testing.assert_array_equal(indices, stationary_bootstrap_indices(19, 5, 2.5, 42))
+
+
+@pytest.mark.parametrize("coefficient", [-0.65, 0.0, 0.7])
+def test_optimal_stationary_block_length_matches_arch(coefficient: float) -> None:
+    innovations = np.random.default_rng(462).normal(size=1800)
+    series = lfilter([1], [1, -coefficient], innovations)
+    expected = arch_optimal_block_length(series)["stationary"].iloc[0]
+
+    assert expected > 0
+    assert optimal_block_length(pd.Series(series)) == pytest.approx(expected, rel=0.01)
+
+
+@pytest.mark.parametrize("series", [[1.0], [2.0] * 4, [0.0, np.nan], [0.0, np.inf]])
+def test_optimal_stationary_block_length_rejects_invalid_series(series: list[float]) -> None:
+    with pytest.raises(ValueError):
+        optimal_block_length(np.array(series))
+
+
+def test_reality_check_matches_the_recentered_maximum_by_construction() -> None:
+    returns = np.array(
+        [[0.1, 0.7], [0.4, -0.4], [-0.2, 0.1], [-0.3, -0.2], [0.5, 0.3], [0.6, -0.5], [0.13, 0.26]]
+    )
+    benchmark = np.array([0.07, -0.02, 0.03, 0.03, -0.07, 0.01, 0.06])
+    differences = returns - benchmark[:, None]
+    n_obs, n_boot, mean_block, seed = len(returns), 31, 2.5, 72
+    draws = stationary_bootstrap_indices(n_obs, n_boot, mean_block, seed)
+    means = differences.mean(axis=0)
+    expected_statistic = np.sqrt(n_obs) * means.max()
+    exceeds = 0
+    for draw in draws:
+        resampled_means = differences[draw].mean(axis=0)
+        boot_statistic = np.sqrt(n_obs) * (resampled_means - means).max()
+        exceeds += boot_statistic > expected_statistic
+
+    result = reality_check(returns, benchmark, n_boot, mean_block, seed)
+
+    assert 0 < exceeds < n_boot
+    assert result.statistic == pytest.approx(expected_statistic)
+    assert result.p_value == pytest.approx(exceeds / n_boot)
+    assert result.trial_names == ["trial_0", "trial_1"]
+
+
+def test_spa_studentizes_the_single_trial_at_block_length_one() -> None:
+    returns = pd.Series([-1.2, 0.3, 1.1, -0.4, 0.8, -0.7, 1.6], name="series")
+    result = spa(returns, benchmark=0.1, n_boot=79, mean_block=1.0, seed=10)
+    expected = np.sqrt(len(returns)) * (returns.mean() - 0.1) / returns.std(ddof=0)
+
+    assert result.statistic == pytest.approx(expected)
+    assert result.p_lower == result.p_consistent == result.p_upper
+    assert result.trial_names == ["trial_0"]
+
+
+def test_strong_edge_has_small_p_values_and_is_discovered() -> None:
+    returns = np.random.default_rng(403).normal(-0.15, 1.0, size=(320, 5))
+    returns[:, 2] += 0.95
+    frame = pd.DataFrame(returns, columns=["first", "second", "edge", "fourth", "fifth"])
+    options = {"n_boot": 499, "mean_block": 4, "seed": 61}
+
+    white = reality_check(frame, **options)
+    hansen = spa(frame, **options)
+    romano_wolf = stepm(frame, **options)
+
+    assert 0 <= white.p_value < 0.01
+    assert 0 <= hansen.p_lower <= hansen.p_consistent <= hansen.p_upper < 0.01
+    assert romano_wolf.superior_trials == ["edge"]
+    assert 0 <= romano_wolf.adjusted_p_values[2] < 0.01
+
+
+def test_null_p_values_are_large_on_average_over_seeds() -> None:
+    p_values = []
+    for seed in range(12):
+        returns = np.random.default_rng(seed).normal(size=(128, 5))
+        white = reality_check(returns, n_boot=399, mean_block=4, seed=100 + seed)
+        hansen = spa(returns, n_boot=399, mean_block=4, seed=100 + seed)
+        romano_wolf = stepm(returns, n_boot=399, mean_block=4, seed=100 + seed)
+        p_values.append(
+            [
+                white.p_value,
+                hansen.p_lower,
+                hansen.p_consistent,
+                hansen.p_upper,
+                min(romano_wolf.adjusted_p_values),
+            ]
+        )
+
+    assert np.all(np.mean(p_values, axis=0) > 0.1)
+
+
+def _matched_variance_trials(means: list[float]) -> np.ndarray:
+    innovations = np.random.default_rng(31).normal(size=512)
+    series = lfilter([1], [1, -0.15], innovations)
+    centered = series - series.mean()
+    # Circular shifts preserve the long-run variance while giving distinct trial histories.
+    shifts = [np.roll(centered, shift) for shift in (0, 53, 139, 271, 365)]
+    return np.column_stack(shifts) + means
+
+
+def test_spa_p_values_match_arch_on_moderate_signals() -> None:
+    differences = _matched_variance_trials([0.077, 0.036, -0.2, 0.01, -0.025])
+    benchmark = np.linspace(-0.03, 0.05, len(differences))
+    returns = differences + benchmark[:, None]
+    n_boot, mean_block, seed = 5000, 4, 123
+    reference = SPA(-benchmark, -returns, reps=n_boot, block_size=mean_block, seed=seed)
+    reference.compute()
+
+    result = spa(returns, benchmark, n_boot, mean_block, seed)
+
+    assert 0.1 < result.p_lower < result.p_consistent < result.p_upper < 0.5
+    assert result.p_lower == pytest.approx(reference.pvalues["lower"], abs=0.03)
+    assert result.p_consistent == pytest.approx(reference.pvalues["consistent"], abs=0.03)
+    assert result.p_upper == pytest.approx(reference.pvalues["upper"], abs=0.03)
+
+
+@pytest.mark.slow
+def test_stepm_agrees_with_arch_on_stepwise_discoveries() -> None:
+    returns = pd.DataFrame(
+        _matched_variance_trials([0.15, 0.16, 0.097, 0.14, -0.01]),
+        columns=["second", "first", "fourth", "third", "ordinary"],
+    )
+    alpha, n_boot, mean_block, seed = 0.1, 5000, 4, 123
+    reference = StepM(
+        np.zeros(len(returns)), -returns, size=alpha, reps=n_boot, block_size=mean_block, seed=seed
+    )
+    reference.compute()
+
+    result = stepm(returns, alpha=alpha, n_boot=n_boot, mean_block=mean_block, seed=seed)
+
+    assert set(result.superior_trials) == set(reference.superior_models)
+    assert set(result.superior_trials[:3]) == {"first", "second", "third"}
+    assert result.superior_trials[3:] == ["fourth"]
+    first_critical, second_critical, stopping_critical = result.critical_values
+    assert first_critical > second_critical > stopping_critical
+    assert first_critical > result.statistics[2] > second_critical
+    assert stopping_critical > result.statistics[4]
+
+    # The reference StepM exposes discoveries. Its SPA tests supply the
+    # p-values for the active trial sets at each step.
+    active_sets = [[True] * 5, [False, False, True, False, True], [False] * 4 + [True]]
+    for strongest_trial, active in zip([1, 2, 4], active_sets, strict=True):
+        reference.spa.subset(np.array(active))
+        reference.spa.compute()
+        assert result.adjusted_p_values[strongest_trial] == pytest.approx(
+            reference.spa.pvalues["consistent"], abs=0.03
+        )
+
+
+BootstrapTest = Callable[..., RealityCheckResult | SPAResult | StepMResult]
+
+
+@pytest.mark.parametrize("test", [reality_check, spa, stepm])
+def test_bootstrap_benchmark_labels_defaults_and_reproducibility(test: BootstrapTest) -> None:
+    rng = np.random.default_rng(143)
+    differences = rng.normal(size=(80, 2))
+    benchmark = pd.Series(rng.normal(size=80))
+    returns = pd.DataFrame(differences + benchmark.to_numpy()[:, None], columns=[10, "trial"])
+    expected_block = max(1.0, np.mean([optimal_block_length(col) for col in differences.T]))
+
+    result = test(returns, benchmark=benchmark, n_boot=52, seed=np.random.default_rng(17))
+    rerun = test(returns, benchmark=benchmark, n_boot=52, seed=17)
+
+    assert result == rerun
+    assert result.n_boot == 52
+    assert result.mean_block == pytest.approx(expected_block)
+    assert result.trial_names == [10, "trial"]
+    assert json.loads(json.dumps(result.to_dict(), allow_nan=False))["trial_names"] == [10, "trial"]
+    with pytest.raises(FrozenInstanceError):
+        result.n_boot = 3
+
+
+@pytest.mark.parametrize("test", [reality_check, spa, stepm])
+def test_bootstrap_rejects_invalid_input(test: BootstrapTest) -> None:
+    valid = np.array([0.1, -0.2, 0.3])
+    with pytest.raises(ValueError, match="constant"):
+        test(np.ones(3))
+    with pytest.raises(ValueError, match="NaN|infinite"):
+        test(np.array([0.1, np.nan, 0.3]))
+    with pytest.raises(ValueError, match="periods|observations"):
+        test(np.array([0.1]))
+    with pytest.raises(ValueError, match="benchmark"):
+        test(valid, benchmark=np.zeros(2))
+    with pytest.raises(ValueError, match="benchmark"):
+        test(valid, benchmark=np.inf)
+    with pytest.raises(ValueError, match="n_boot"):
+        test(valid, n_boot=0)
+    with pytest.raises(ValueError, match="mean_block"):
+        test(valid, mean_block=0.5)
+
+
+@pytest.mark.parametrize("alpha", [0, 1, np.nan])
+def test_stepm_rejects_invalid_alpha(alpha: float) -> None:
+    with pytest.raises(ValueError, match="alpha"):
+        stepm(np.array([0.1, -0.2, 0.3]), alpha=alpha)
+
+
+@pytest.mark.parametrize("test", [reality_check, spa, stepm])
+def test_constant_differential_among_real_trials_is_refused(test: BootstrapTest) -> None:
+    # A never-trading variant (all zeros) against a cash benchmark has a constant
+    # differential. Some implementations only warn and then return p-values near 0
+    # for the whole family; this library refuses the input instead.
+    rng = np.random.default_rng(42)
+    losing = rng.normal(-0.001, 0.01, size=(500, 2))
+    with_cash = np.column_stack([losing, np.zeros(500)])
+    with pytest.raises(ValueError, match="never trades"):
+        test(with_cash)
+    bench = rng.normal(0.0, 0.01, size=500)
+    with_copy = np.column_stack([losing, bench])
+    with pytest.raises(ValueError, match="identical to the benchmark"):
+        test(with_copy, benchmark=bench)

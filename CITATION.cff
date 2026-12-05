@@ -1,0 +1,102 @@
+cff-version: 1.2.0
+message: "If you use overfit-audit in your research or workflow, please cite it using this metadata."
+title: "overfit-audit"
+version: "0.1.0.dev0"
+license: "MIT"
+type: software
+abstract: >-
+  Statistical checks for backtest overfitting: probabilistic and deflated
+  Sharpe ratios, effective trial counts, probability of backtest overfitting
+  (CSCV), White's Reality Check, Hansen's SPA, Romano-Wolf StepM, purged
+  walk-forward and combinatorial cross-validation, look-ahead signal audits,
+  and null-model false-positive calibration.
+authors:
+  - name: "The overfit-audit authors"
+keywords:
+  - backtest
+  - overfitting
+  - deflated-sharpe-ratio
+  - probability-of-backtest-overfitting
+  - reality-check
+  - superior-predictive-ability
+  - walk-forward
+  - quantitative-finance
+references:
+  - type: article
+    authors:
+      - family-names: "Bailey"
+        given-names: "David H."
+      - family-names: "Lopez de Prado"
+        given-names: "Marcos"
+    title: "The Sharpe ratio efficient frontier"
+    journal: "Journal of Risk"
+    volume: 15
+    issue: 2
+    start: 3
+    end: 44
+    year: 2012
+  - type: article
+    authors:
+      - family-names: "Bailey"
+        given-names: "David H."
+      - family-names: "Lopez de Prado"
+        given-names: "Marcos"
+    title: "The deflated Sharpe ratio: correcting for selection bias, backtest overfitting and non-normality"
+    journal: "Journal of Portfolio Management"
+    volume: 40
+    issue: 5
+    start: 94
+    end: 107
+    year: 2014
+  - type: article
+    authors:
+      - family-names: "Bailey"
+        given-names: "David H."
+      - family-names: "Borwein"
+        given-names: "Jonathan M."
+      - family-names: "Lopez de Prado"
+        given-names: "Marcos"
+      - family-names: "Zhu"
+        given-names: "Qiji Jim"
+    title: "The probability of backtest overfitting"
+    journal: "Journal of Computational Finance"
+    volume: 20
+    issue: 4
+    start: 39
+    end: 69
+    year: 2017
+  - type: article
+    authors:
+      - family-names: "White"
+        given-names: "Halbert"
+    title: "A reality check for data snooping"
+    journal: "Econometrica"
+    volume: 68
+    issue: 5
+    start: 1097
+    end: 1126
+    year: 2000
+  - type: article
+    authors:
+      - family-names: "Hansen"
+        given-names: "Peter Reinhard"
+    title: "A test for superior predictive ability"
+    journal: "Journal of Business & Economic Statistics"
+    volume: 23
+    issue: 4
+    start: 365
+    end: 380
+    year: 2005
+  - type: article
+    authors:
+      - family-names: "Romano"
+        given-names: "Joseph P."
+      - family-names: "Wolf"
+        given-names: "Michael"
+    title: "Stepwise multiple testing as formalized data snooping"
+    journal: "Econometrica"
+    volume: 73
+    issue: 4
+    start: 1237
+    end: 1282
+    year: 2005

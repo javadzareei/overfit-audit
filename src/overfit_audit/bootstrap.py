@@ -1,0 +1,482 @@
+"""Stationary-bootstrap tests for multiple trials against a common benchmark."""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Hashable
+from dataclasses import asdict, dataclass
+from typing import Any
+
+import numpy as np
+import pandas as pd
+from numpy.typing import ArrayLike
+from scipy.signal import correlate
+
+from overfit_audit._resample import as_rng, stationary_bootstrap_indices
+from overfit_audit._validation import as_returns_1d, as_returns_2d
+
+__all__ = [
+    "RealityCheckResult",
+    "SPAResult",
+    "StepMResult",
+    "optimal_block_length",
+    "reality_check",
+    "spa",
+    "stationary_bootstrap_indices",
+    "stepm",
+]
+
+_Returns = ArrayLike | pd.DataFrame | pd.Series
+_Benchmark = ArrayLike | pd.Series
+_Seed = int | np.random.Generator | None
+
+
+def _json_label(label: Hashable) -> str | int | float | list[Any]:
+    if isinstance(label, np.generic):
+        label = label.item()
+    if isinstance(label, (str, int)) or (isinstance(label, float) and math.isfinite(label)):
+        return label
+    if isinstance(label, tuple):
+        return [_json_label(item) for item in label]
+    return str(label)
+
+
+@dataclass(frozen=True)
+class RealityCheckResult:
+    """White's maximum mean differential and its bootstrap p-value."""
+
+    statistic: float
+    p_value: float
+    n_boot: int
+    mean_block: float
+    trial_names: list[Hashable]
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize White's (2000) Reality Check result.
+
+        Returns
+        -------
+        dict
+            Result fields with JSON-safe trial names.
+        """
+        return asdict(self, dict_factory=_json_result)
+
+
+@dataclass(frozen=True)
+class SPAResult:
+    """Hansen's observed statistic and the three bootstrap p-values."""
+
+    statistic: float
+    p_lower: float
+    p_consistent: float
+    p_upper: float
+    n_boot: int
+    mean_block: float
+    trial_names: list[Hashable]
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize Hansen's (2005) SPA result.
+
+        Returns
+        -------
+        dict
+            Result fields with JSON-safe trial names.
+        """
+        return asdict(self, dict_factory=_json_result)
+
+
+@dataclass(frozen=True)
+class StepMResult:
+    """Romano and Wolf's StepM discoveries and the critical values used.
+
+    Statistics and adjusted p-values follow the input trial order. Superior
+    trials follow the order of discovery.
+    """
+
+    statistics: list[float]
+    adjusted_p_values: list[float]
+    superior_trials: list[Hashable]
+    critical_values: list[float]
+    alpha: float
+    n_boot: int
+    mean_block: float
+    trial_names: list[Hashable]
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize Romano and Wolf's (2005) StepM result.
+
+        Returns
+        -------
+        dict
+            Result fields with JSON-safe trial and discovery names.
+        """
+        return asdict(self, dict_factory=_json_result)
+
+
+def _json_result(fields: list[tuple[str, Any]]) -> dict[str, Any]:
+    result = dict(fields)
+    for field in ("trial_names", "superior_trials"):
+        if field in result:
+            result[field] = [_json_label(label) for label in result[field]]
+    return result
+
+
+def optimal_block_length(x: ArrayLike | pd.Series) -> float:
+    """Estimate the optimal mean block length for a stationary bootstrap.
+
+    Parameters
+    ----------
+    x : array-like
+        One finite, nonconstant time series in chronological order.
+
+    Returns
+    -------
+    float
+        The stationary-bootstrap plug-in estimate, which can be below one.
+        Use at least one when passing the result as a resampling block length.
+
+    Notes
+    -----
+    For autocovariances gamma(k), the bandwidth M is chosen from consecutive
+    small sample autocorrelations. With flat-top weights w(k), compute
+    G = 2 sum(w(k) k gamma(k)) and S = gamma(0) + 2 sum(w(k) gamma(k)).
+    The estimate is (T G**2 / S**2)**(1/3), capped for short samples, using
+    the corrected variance constant 2 S**2.
+
+    References
+    ----------
+    Politis and White (2004), Automatic block-length selection for the
+    dependent bootstrap, Econometric Reviews 23(1), 53-70.
+    Patton, Politis and White (2009), Correction to automatic block-length
+    selection for the dependent bootstrap, Econometric Reviews 28(4), 372-375.
+    """
+    values = as_returns_1d(x, name="x")
+    if np.all(values == values[0]):
+        raise ValueError("x is constant. Use a series with variation")
+    n_obs = values.size
+    # Normalization cancels in the autocorrelations and in G / S.
+    _, exponent = np.frexp(np.max(np.abs(values)))
+    scaled = np.ldexp(values, -exponent)
+    shifted = scaled - scaled[0]
+    centered = shifted - shifted.mean()
+    log_size = math.log10(n_obs)
+    run_length = max(5, math.ceil(log_size))
+    max_lag = min(n_obs - 1, math.ceil(math.sqrt(n_obs)) + run_length)
+    lags = np.arange(1, max_lag + 1)
+
+    cross = correlate(centered, centered)[n_obs - 1 : n_obs + max_lag]
+    # The bandwidth rule normalizes each lag product with the two next-lag windows.
+    squared = centered**2
+    window_sizes = n_obs - lags - 1
+    left_squares = np.r_[0.0, np.cumsum(squared)][window_sizes]
+    right_squares = np.r_[0.0, np.cumsum(squared[::-1])][window_sizes]
+    small = np.abs(cross[1:]) < 2 * math.sqrt(log_size / n_obs) * np.sqrt(
+        left_squares * right_squares
+    )
+    bandwidth = max_lag
+    if max_lag >= run_length:
+        runs = np.lib.stride_tricks.sliding_window_view(small, run_length).all(axis=1)
+        if np.any(runs):
+            bandwidth = min(max_lag, 2 * (int(np.argmax(runs)) + 1))
+
+    lags = lags[:bandwidth]
+    weights = np.minimum(1.0, 2.0 * (1.0 - lags / bandwidth))
+    weighted = weights * cross[1 : bandwidth + 1]
+    g = 2.0 * np.dot(lags, weighted)
+    s = cross[0] + 2.0 * weighted.sum()
+    cap = math.ceil(min(3.0 * math.sqrt(n_obs), n_obs / 3.0))
+    if s == 0.0:
+        return float(cap if g else 0.0)
+    estimate = np.cbrt(n_obs) * (abs(g / s) ** (2.0 / 3.0))
+    return float(min(estimate, cap))
+
+
+def reality_check(
+    returns: _Returns,
+    benchmark: _Benchmark = 0.0,
+    n_boot: int = 2000,
+    mean_block: float | None = None,
+    seed: _Seed = None,
+) -> RealityCheckResult:
+    """Test whether any trial beats the benchmark with White's Reality Check.
+
+    Parameters
+    ----------
+    returns : array-like or pandas DataFrame
+        A time-ordered matrix of returns or a single trial series.
+    benchmark : float or array-like, default 0.0
+        Benchmark return per period, given as a scalar or a series of the
+        same length as returns. Series are matched by position.
+    n_boot : int, default 2000
+        Number of stationary-bootstrap samples.
+    mean_block : float, optional
+        Expected geometric block length. If omitted, average the optimal
+        block lengths of the trial differentials and use at least one.
+    seed : int or numpy.random.Generator, optional
+        Seed or generator for drawing the samples.
+
+    Returns
+    -------
+    RealityCheckResult
+        Observed maximum, bootstrap p-value and resampling metadata.
+
+    Notes
+    -----
+    With trial differentials d = returns - benchmark and sample means m, the
+    statistic is sqrt(T) max(m). Each bootstrap draw resamples rows jointly
+    and computes the maximum of sqrt(T) (m* - m). The p-value is the fraction
+    of bootstrap maxima at least as large as the observed maximum.
+
+    References
+    ----------
+    White (2000), A reality check for data snooping, Econometrica 68(5),
+    1097-1126. Politis and Romano (1994), The stationary bootstrap, JASA
+    89(428), 1303-1313.
+    """
+    means, centered, length, names = _prepare(returns, benchmark, n_boot, mean_block)
+    _, exponent = np.frexp(np.max(np.abs(centered)))
+    draws = _bootstrap_means(np.ldexp(centered, -exponent), n_boot, length, seed)
+    max_mean = float(means.max())
+    statistic = math.sqrt(centered.shape[0]) * max_mean
+    if not math.isfinite(statistic):
+        raise ValueError("Reality Check statistic is outside the finite range. Rescale returns")
+    p_value = float(np.mean(draws.max(axis=1) >= np.ldexp(max_mean, -exponent)))
+    return RealityCheckResult(statistic, p_value, int(n_boot), length, names)
+
+
+def spa(
+    returns: _Returns,
+    benchmark: _Benchmark = 0.0,
+    n_boot: int = 2000,
+    mean_block: float | None = None,
+    seed: _Seed = None,
+) -> SPAResult:
+    """Test for superior predictive ability with Hansen's SPA test.
+
+    Parameters
+    ----------
+    returns : array-like or pandas DataFrame
+        A time-ordered matrix of returns or a single trial series.
+    benchmark : float or array-like, default 0.0
+        Benchmark return per period, given as a scalar or a series of the
+        same length as returns. Series are matched by position.
+    n_boot : int, default 2000
+        Number of stationary-bootstrap samples.
+    mean_block : float, optional
+        Expected geometric block length. If omitted, average the optimal
+        block lengths of the trial differentials and use at least one.
+    seed : int or numpy.random.Generator, optional
+        Seed or generator for drawing the samples.
+
+    Returns
+    -------
+    SPAResult
+        Observed statistic, the lower, consistent and upper p-values,
+        and resampling metadata.
+
+    Notes
+    -----
+    The statistic is max(0, max(z)), where z is each trial's mean differential
+    times sqrt(T) divided by its estimated long-run standard deviation. The
+    resampled statistic uses the same denominator. Its lower version retains
+    all negative sample means, its consistent version retains only means
+    whose z is below -sqrt(2 log log T), and its upper version centers all
+    trials at zero. P-values include ties with the observed statistic.
+
+    References
+    ----------
+    Hansen (2005), A test for superior predictive ability, Journal of Business
+    and Economic Statistics 23(4), 365-380. Politis and Romano (1994),
+    The stationary bootstrap, JASA 89(428), 1303-1313.
+    """
+    means, centered, length, names = _prepare(returns, benchmark, n_boot, mean_block)
+    observed, draws = _studentized(means, centered, n_boot, length, seed)
+    boundary = -math.sqrt(max(0.0, 2.0 * math.log(math.log(centered.shape[0]))))
+    statistic = max(0.0, float(observed.max()))
+    p_lower = _spa_p_value(draws + np.minimum(observed, 0.0), statistic)
+    p_consistent = _spa_p_value(draws + np.where(observed < boundary, observed, 0.0), statistic)
+    p_upper = _spa_p_value(draws, statistic)
+    return SPAResult(statistic, p_lower, p_consistent, p_upper, int(n_boot), length, names)
+
+
+def stepm(
+    returns: _Returns,
+    benchmark: _Benchmark = 0.0,
+    alpha: float = 0.05,
+    n_boot: int = 2000,
+    mean_block: float | None = None,
+    seed: _Seed = None,
+) -> StepMResult:
+    """Find trials that beat the benchmark with Romano and Wolf's StepM.
+
+    Parameters
+    ----------
+    returns : array-like or pandas DataFrame
+        A time-ordered matrix of returns or a single trial series.
+    benchmark : float or array-like, default 0.0
+        Benchmark return per period, given as a scalar or a series of the
+        same length as returns. Series are matched by position.
+    alpha : float, default 0.05
+        Target familywise error rate, strictly between zero and one.
+    n_boot : int, default 2000
+        Number of stationary-bootstrap samples.
+    mean_block : float, optional
+        Expected geometric block length. If omitted, average the optimal
+        block lengths of the trial differentials and use at least one.
+    seed : int or numpy.random.Generator, optional
+        Seed or generator for drawing the samples.
+
+    Returns
+    -------
+    StepMResult
+        Statistics and adjusted p-values in input order, significant trial
+        names in discovery order, critical values and resampling metadata.
+
+    Notes
+    -----
+    Rank trials by z = sqrt(T) mean(d) / long-run standard deviation, with
+    column order breaking ties. At each step compare z to the 1 - alpha
+    quantile of the recentered bootstrap maximum over the remaining trials,
+    reusing the draws and their original-sample standard deviations. Reject
+    trials strictly above that critical value and repeat until no additional
+    rejection occurs. Adjusted p-values are the running maximum of
+    bootstrap tail probabilities in descending statistic order.
+
+    References
+    ----------
+    Romano and Wolf (2005), Stepwise multiple testing as formalized data
+    snooping, Econometrica 73(4), 1237-1282, Algorithm 4.1 and note 22.
+    Politis and Romano (1994), The stationary bootstrap, JASA 89(428),
+    1303-1313.
+    """
+    if not 0.0 < alpha < 1.0:
+        raise ValueError("alpha must be strictly between 0 and 1")
+    means, centered, length, names = _prepare(returns, benchmark, n_boot, mean_block)
+    observed, draws = _studentized(means, centered, n_boot, length, seed)
+    order = np.argsort(-observed, kind="stable")
+    ordered_observed = observed[order]
+    suffix_maxima = np.maximum.accumulate(draws[:, order[::-1]], axis=1)[:, ::-1]
+    p_values = np.empty_like(observed)
+    p_values[order] = np.maximum.accumulate(np.mean(suffix_maxima >= ordered_observed, axis=0))
+
+    critical_values = []
+    n_rejected = 0
+    while n_rejected < len(names):
+        critical = float(
+            np.quantile(suffix_maxima[:, n_rejected], 1.0 - alpha, method="inverted_cdf")
+        )
+        critical_values.append(critical)
+        next_rejected = int(np.searchsorted(-ordered_observed, -critical))
+        if next_rejected <= n_rejected:
+            break
+        n_rejected = next_rejected
+
+    return StepMResult(
+        observed.tolist(),
+        p_values.tolist(),
+        [names[index] for index in order[:n_rejected]],
+        critical_values,
+        float(alpha),
+        int(n_boot),
+        length,
+        names,
+    )
+
+
+def _prepare(
+    returns: _Returns,
+    benchmark: _Benchmark,
+    n_boot: int,
+    mean_block: float | None,
+) -> tuple[np.ndarray, np.ndarray, float, list[Hashable]]:
+    values = as_returns_2d(returns)
+    if np.any(np.all(values == values[0], axis=0)):
+        raise ValueError(
+            "returns contain a constant trial (for example a variant that never trades); "
+            "drop such columns before testing"
+        )
+    if (
+        isinstance(n_boot, (bool, np.bool_))
+        or not isinstance(n_boot, (int, np.integer))
+        or n_boot < 1
+    ):
+        raise ValueError("n_boot must be a positive integer")
+
+    benchmark_values = np.asarray(benchmark, dtype=np.float64)
+    if benchmark_values.ndim == 0:
+        if not np.isfinite(benchmark_values):
+            raise ValueError("benchmark must be finite")
+    else:
+        benchmark_values = as_returns_1d(benchmark_values, name="benchmark")
+        if benchmark_values.size != values.shape[0]:
+            raise ValueError("benchmark must have the same number of periods as returns")
+        benchmark_values = benchmark_values[:, None]
+    with np.errstate(over="ignore"):
+        differentials = values - benchmark_values
+    if not np.all(np.isfinite(differentials)):
+        raise ValueError("return differentials must be finite. Rescale returns and benchmark")
+    if np.any(np.all(differentials == differentials[0], axis=0)):
+        raise ValueError(
+            "a trial differential is constant (for example a variant identical to the "
+            "benchmark); drop such columns before testing"
+        )
+
+    if mean_block is None:
+        mean_block = max(1.0, float(np.mean([optimal_block_length(x) for x in differentials.T])))
+    if not math.isfinite(mean_block) or mean_block < 1.0:
+        raise ValueError("mean_block must be finite and at least 1")
+
+    # Center after binary rescaling and a common offset to preserve small deviations.
+    _, exponents = np.frexp(np.max(np.abs(differentials), axis=0))
+    rescaled = np.ldexp(differentials, -exponents)
+    shifted = rescaled - rescaled[0]
+    offsets = shifted.mean(axis=0)
+    means = np.ldexp(rescaled[0] + offsets, exponents)
+    with np.errstate(over="ignore"):
+        centered = np.ldexp(shifted - offsets, exponents)
+    if not np.all(np.isfinite(centered)) or np.any(np.all(centered == 0.0, axis=0)):
+        raise ValueError("Centered differentials must be finite and vary. Rescale returns")
+    if isinstance(returns, pd.DataFrame):
+        names = list(returns.columns)
+    else:
+        names = [f"trial_{index}" for index in range(values.shape[1])]
+    return means, centered, float(mean_block), names
+
+
+def _bootstrap_means(
+    centered: np.ndarray, n_boot: int, mean_block: float, seed: _Seed
+) -> np.ndarray:
+    n_obs, n_trials = centered.shape
+    indices = stationary_bootstrap_indices(n_obs, n_boot, mean_block, seed=as_rng(seed))
+    means = np.empty((n_boot, n_trials))
+    batch_size = max(1, 1_000_000 // centered.size)
+    for start in range(0, n_boot, batch_size):
+        stop = min(start + batch_size, n_boot)
+        means[start:stop] = centered[indices[start:stop]].mean(axis=1)
+    return means
+
+
+def _studentized(
+    means: np.ndarray, centered: np.ndarray, n_boot: int, mean_block: float, seed: _Seed
+) -> tuple[np.ndarray, np.ndarray]:
+    n_obs = centered.shape[0]
+    scales = np.max(np.abs(centered), axis=0)
+    standardized = centered / scales
+    frequencies = np.fft.rfft(standardized, axis=0)
+    covariance = np.fft.irfft(np.abs(frequencies) ** 2, n=n_obs, axis=0) / n_obs
+    lags = np.arange(1, n_obs)
+    weights = (1.0 - lags / n_obs) * (1.0 - 1.0 / mean_block) ** lags
+    variance = covariance[0] + 2.0 * np.sum(weights[:, None] * covariance[1:], axis=0)
+    if np.any(variance <= 0.0):
+        raise ValueError("long-run variance must be positive. Use a shorter mean_block")
+    multiplier = math.sqrt(n_obs) / np.sqrt(variance)
+    with np.errstate(over="ignore"):
+        observed = (means / scales) * multiplier
+    if not np.all(np.isfinite(observed)):
+        raise ValueError("Studentized trial statistics must be finite. Rescale returns")
+    draws = _bootstrap_means(standardized, n_boot, mean_block, seed) * multiplier
+    return observed, draws
+
+
+def _spa_p_value(draws: np.ndarray, statistic: float) -> float:
+    return float(np.mean(np.maximum(0.0, draws.max(axis=1)) >= statistic))
