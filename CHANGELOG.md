@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-05
+
+First public release.
+
 ### Added
 
 - `overfit_audit.sharpe`: per-period Sharpe ratio, sample moments (Pearson
@@ -35,3 +39,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `daily_returns`, `load_hyperopt`) for Freqtrade's documented export formats.
 - Module documentation under `docs/`, quick-start example
   `examples/quickstart.py`, `CONTRIBUTING.md`, and `CITATION.cff`.
+
+[Unreleased]: https://github.com/javadzareei/overfit-audit/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/javadzareei/overfit-audit/releases/tag/v0.1.0

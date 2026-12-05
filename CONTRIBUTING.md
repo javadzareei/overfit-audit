@@ -51,3 +51,15 @@ with `@pytest.mark.slow`.
    any public behavior change.
 3. Run the quality gates above and include the exact commands and their output
    in your pull request description.
+
+## Releasing
+
+Maintainers release from `main`:
+
+1. Set the new version in `pyproject.toml`, `src/overfit_audit/__init__.py`
+   and `CITATION.cff`, and move the `Unreleased` changelog entries under a new
+   version heading.
+2. Merge that change with green CI.
+3. Push a tag `vX.Y.Z` that matches the version. The `Release` workflow
+   builds the sdist and wheel, tests the wheel outside the source tree and
+   publishes to PyPI through Trusted Publishing.

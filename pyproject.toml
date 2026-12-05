@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "overfit-audit"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Statistical checks for backtest overfitting: deflated Sharpe, PBO, SPA/StepM, purged walk-forward, look-ahead audits and null-model calibration."
 readme = "README.md"
 license = "MIT"

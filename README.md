@@ -3,7 +3,7 @@
 Statistical checks for backtest overfitting, for anyone who searches over
 trading strategies or parameters and wants to know whether the winner is real.
 
-> Status: pre-release (`0.1.0.dev0`). Runtime dependencies: `numpy`, `scipy`,
+> Status: alpha (`0.1.0`). Runtime dependencies: `numpy`, `scipy`,
 > and `pandas` only.
 
 ## What it answers
@@ -30,7 +30,12 @@ common validation bugs:
 Python 3.10 or newer is required.
 
 ```bash
-pip install -e .            # runtime dependencies only (numpy, scipy, pandas)
+pip install overfit-audit   # runtime dependencies only (numpy, scipy, pandas)
+```
+
+For development, from a clone of this repository:
+
+```bash
 pip install -e ".[dev]"     # adds pytest, arch (reference tests only), ruff, mypy
 ```
 
