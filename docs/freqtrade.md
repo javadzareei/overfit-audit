@@ -108,7 +108,10 @@ daily = pd.DataFrame(
 ).fillna(0.0)
 
 epochs = freqtrade.load_hyperopt("user_data/hyperopt_results/strategy_Example.fthypt")
-report = audit(daily, n_trials=max(len(epochs), daily.shape[1]), seed=0)
+n_trials = max(len(epochs), daily.shape[1])
+# With fewer returns than epochs, pass sr_variance from the per-period
+# Sharpe ratios of the whole search. Otherwise audit refuses to report DSR.
+report = audit(daily, n_trials=n_trials, seed=0)
 print(report.to_markdown())
 ```
 

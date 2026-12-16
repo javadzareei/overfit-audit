@@ -81,7 +81,9 @@ def test_audit_pure_noise_and_extra_n_trials() -> None:
     df = pd.DataFrame(data, columns=[f"v{i}" for i in range(15)])
 
     res_base = audit(df, n_boot=400, pbo_blocks=8, seed=0)
-    res_more = audit(df, n_trials=300, n_boot=400, pbo_blocks=8, seed=0)
+    res_more = audit(
+        df, n_trials=300, sr_variance=res_base.dsr.sr_variance, n_boot=400, pbo_blocks=8, seed=0
+    )
 
     assert res_more.n_observed_trials == 15
     assert res_more.n_trials == 300
