@@ -184,7 +184,8 @@ Try the [offline Freqtrade example](https://github.com/javadzareei/overfit-audit
   maximum of `n_trials` no-skill trials (`SR_0`), accounting for skewness and
   kurtosis. Values below 0.95 mean the selected Sharpe is not distinguishable
   from selection luck at the 95% level. Always include discarded variants in
-  `n_trials`.
+  `n_trials` and provide the full-search `sr_variance` when their returns
+  are not supplied.
 - **DSR (effective `N`)**: Shown as a secondary diagnostic using the eigenvalue
   participation ratio of the trial correlation matrix. Because the sample
   participation ratio is biased downward unless `N << T`, effective-`N` DSR is
