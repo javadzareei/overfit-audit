@@ -252,7 +252,7 @@ def daily_returns(
     ValueError
         If ``starting_balance`` is not finite and positive, required columns
         are missing, closed trades have missing ``close_date`` or non-finite
-        ``profit_abs``, or start-of-day equity becomes non-positive.
+        ``profit_abs``, the time zone is unknown, or start-of-day equity becomes non-positive.
 
     References
     ----------
@@ -298,7 +298,11 @@ def daily_returns(
         raise ValueError("closed trades contain missing close_date values")
     if close_ts.dt.tz is None:
         close_ts = close_ts.dt.tz_localize("UTC")
-    close_local = close_ts.dt.tz_convert(tz)
+    try:
+        close_local = close_ts.dt.tz_convert(tz)
+    except KeyError as exc:
+        # Both zoneinfo and pytz use KeyError subclasses for unknown zones.
+        raise ValueError(f"Unknown time zone: {tz!r}") from exc
     close_day = close_local.dt.normalize().dt.tz_localize(None)
 
     first_day = close_day.min()
