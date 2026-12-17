@@ -33,12 +33,17 @@ def stationary_bootstrap_indices(
         raise ValueError("n_obs and n_boot must be at least 1")
     if not mean_block >= 1.0:
         raise ValueError("mean_block must be >= 1")
-    rng = as_rng(seed)
+    return _draw_indices(n_obs, n_obs, n_boot, mean_block, as_rng(seed))
+
+
+def _draw_indices(
+    n_source: int, n_obs: int, n_boot: int, mean_block: float, rng: np.random.Generator
+) -> np.ndarray:
     p_new = 1.0 / float(mean_block)
-    starts = rng.integers(0, n_obs, size=(n_boot, n_obs))
+    starts = rng.integers(0, n_source, size=(n_boot, n_obs))
     new_block = rng.random((n_boot, n_obs)) < p_new
     idx = np.empty((n_boot, n_obs), dtype=np.int64)
     idx[:, 0] = starts[:, 0]
     for t in range(1, n_obs):
-        idx[:, t] = np.where(new_block[:, t], starts[:, t], (idx[:, t - 1] + 1) % n_obs)
+        idx[:, t] = np.where(new_block[:, t], starts[:, t], (idx[:, t - 1] + 1) % n_source)
     return idx

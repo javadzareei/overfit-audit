@@ -121,6 +121,17 @@ def test_block_bootstrap_uses_source_wraparound_for_any_output_length(n_obs: int
     np.testing.assert_array_equal(sample, (sample[0] + np.arange(n_obs)) % len(source))
 
 
+@pytest.mark.parametrize("n_obs", [3, 17])
+def test_block_bootstrap_draws_only_requested_rows(n_obs: int) -> None:
+    source = np.arange(8.0)
+    rng = np.random.default_rng(24)
+    sample = block_bootstrap(source, n_obs, mean_block=1.0, demean=False, seed=rng)
+    reference = np.random.default_rng(24)
+    np.testing.assert_array_equal(sample, reference.integers(len(source), size=n_obs))
+    reference.random(n_obs)
+    assert rng.random() == reference.random()
+
+
 def test_block_bootstrap_demeans_source_before_joint_sampling() -> None:
     first = np.random.default_rng(37).normal(0.01, 0.02, 180)
     source = np.column_stack([first, 5 * first + 3])

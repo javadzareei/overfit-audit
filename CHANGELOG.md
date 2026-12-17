@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `block_bootstrap` draws only the requested number of rows. For output lengths
+  different from the source length, the same seed may produce a different sample.
+
 ## [0.3.0] - 2026-12-16
 
 ### Changed

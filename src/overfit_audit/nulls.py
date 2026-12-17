@@ -12,7 +12,7 @@ import pandas as pd
 from numpy.typing import ArrayLike
 from scipy.stats import binomtest
 
-from overfit_audit._resample import as_rng, stationary_bootstrap_indices
+from overfit_audit._resample import _draw_indices, as_rng
 from overfit_audit._validation import as_returns_2d
 
 __all__ = [
@@ -224,10 +224,7 @@ def block_bootstrap(
     if demean:
         source = source - source.mean(axis=0)
 
-    # On a whole number of source cycles, uniform restarts and circular advances
-    # remain uniform restarts and circular advances when folded onto the source.
-    draw_length = ((n_obs + n_source - 1) // n_source) * n_source
-    indices = stationary_bootstrap_indices(draw_length, 1, mean_block, seed)[0, :n_obs] % n_source
+    indices = _draw_indices(n_source, n_obs, 1, mean_block, as_rng(seed))[0]
     sample = source[indices]
     return sample[:, 0] if n_assets == 1 else sample
 
