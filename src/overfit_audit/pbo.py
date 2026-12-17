@@ -15,7 +15,11 @@ from numpy.typing import ArrayLike
 
 from overfit_audit._validation import as_returns_2d
 
-__all__ = ["PBOResult", "cscv"]
+__all__ = ["MAX_CSCV_BLOCKS", "PBOResult", "cscv"]
+
+#: Largest ``n_blocks`` that :func:`cscv` accepts. CSCV evaluates and stores
+#: every one of the C(S, S/2) splits: 12870 at S=16, about 155 million at S=30.
+MAX_CSCV_BLOCKS = 16
 
 _Metric = Callable[[np.ndarray], np.ndarray]
 
@@ -182,8 +186,11 @@ def cscv(
         Periods by trials, with rows in chronological order and at least
         two trial columns. DataFrame column labels become trial names.
     n_blocks : int, default=16
-        Even number of contiguous blocks, at least four and at most the
-        number of periods. The oldest remainder rows are dropped.
+        Even number of contiguous blocks, at least four and at most
+        ``MAX_CSCV_BLOCKS`` (16) and the number of periods. Every one of the
+        ``C(n_blocks, n_blocks / 2)`` splits is evaluated and stored (12870
+        at 16 blocks), so larger values are rejected before any allocation.
+        The oldest remainder rows are dropped.
     metric : str or callable, default="sharpe"
         "sharpe" uses the per-period mean divided by sample standard deviation
         (ddof=1). A callable receives the half-sample rows in chronological
@@ -199,8 +206,9 @@ def cscv(
     Raises
     ------
     ValueError
-        If inputs or metric scores are invalid, a trial is constant, or a
-        half-sample has zero variance when using Sharpe.
+        If inputs or metric scores are invalid, ``n_blocks`` exceeds
+        ``MAX_CSCV_BLOCKS``, a trial is constant, or a half-sample has zero
+        variance when using Sharpe.
 
     References
     ----------
@@ -210,6 +218,13 @@ def cscv(
     """
     if not isinstance(n_blocks, (int, np.integer)) or n_blocks < 4 or n_blocks % 2:
         raise ValueError("n_blocks must be an even integer of at least 4")
+    if n_blocks > MAX_CSCV_BLOCKS:
+        max_splits = comb(MAX_CSCV_BLOCKS, MAX_CSCV_BLOCKS // 2)
+        raise ValueError(
+            f"n_blocks must be at most {MAX_CSCV_BLOCKS}: CSCV evaluates "
+            f"C(n_blocks, n_blocks / 2) splits, which is {max_splits} at "
+            f"{MAX_CSCV_BLOCKS} blocks and grows roughly fourfold with every two more"
+        )
     n_blocks = int(n_blocks)
     values = as_returns_2d(returns, min_obs=n_blocks)
     n_obs, n_trials = values.shape

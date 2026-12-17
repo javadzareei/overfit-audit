@@ -24,7 +24,7 @@ and returns a frozen `AuditReport`.
 - `n_boot`: number of stationary-bootstrap replications for Reality Check, SPA,
   and StepM. All three tests share the same Politis-White average optimal block
   length.
-- `pbo_blocks`: even integer `>= 4` specifying the number of CSCV blocks. PBO
+- `pbo_blocks`: even integer from 4 to 16 specifying the number of CSCV blocks. PBO
   is skipped with a note when `T < 4 * pbo_blocks` or `N < 2`.
 - `seed`: integer or `numpy.random.Generator` controlling the bootstrap draws.
 

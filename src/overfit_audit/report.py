@@ -50,7 +50,7 @@ from overfit_audit.bootstrap import (
     spa,
     stepm,
 )
-from overfit_audit.pbo import PBOResult, cscv
+from overfit_audit.pbo import MAX_CSCV_BLOCKS, PBOResult, cscv
 from overfit_audit.sharpe import (
     DeflatedSharpe,
     deflated_sharpe_ratio,
@@ -462,7 +462,7 @@ def audit(
         Number of stationary-bootstrap replications for Reality Check, SPA, and
         StepM.
     pbo_blocks : int, default 16
-        Even integer >= 4 specifying the number of CSCV blocks. PBO is skipped
+        Even integer from 4 to 16 specifying the number of CSCV blocks. PBO is skipped
         with a note when ``T < 4 * pbo_blocks`` or ``N < 2``.
     seed : int or numpy.random.Generator or None, default 0
         Seed or generator controlling the stationary-bootstrap draws.
@@ -477,7 +477,7 @@ def audit(
     ------
     ValueError
         If inputs are invalid, ``n_trials < N``, ``pbo_blocks`` is not an even
-        integer >= 4, ``selected`` does not match any trial, or ``N == 1`` with
+        integer from 4 to 16, ``selected`` does not match any trial, or ``N == 1`` with
         ``n_trials > 1`` (cross-trial Sharpe variance cannot be estimated from
         one column).
 
@@ -524,6 +524,11 @@ def audit(
         or pbo_blocks % 2 != 0
     ):
         raise ValueError("pbo_blocks must be an even integer of at least 4")
+    if pbo_blocks > MAX_CSCV_BLOCKS:
+        raise ValueError(
+            f"pbo_blocks must be at most {MAX_CSCV_BLOCKS}; CSCV evaluates every "
+            "C(pbo_blocks, pbo_blocks / 2) split, which grows too fast beyond that"
+        )
     pbo_blocks_int = int(pbo_blocks)
 
     values = as_returns_2d(returns, min_obs=3)

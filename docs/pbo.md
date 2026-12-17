@@ -10,8 +10,11 @@ labels in `trial_names`.
 
 With `T` periods and an even number of blocks `S = n_blocks`, the function
 drops the oldest `T mod S` rows, then divides the remainder into `S` equal
-contiguous blocks. Choose at least four blocks and supply at least one row
-per block. Each of the `C(S, S/2)` combinations assigns half the blocks to
+contiguous blocks. Choose at least four blocks and at most 16
+(`overfit_audit.pbo.MAX_CSCV_BLOCKS`), and supply at least one row per block.
+The cap exists because every split is evaluated and stored: 16 blocks give
+12870 splits, 30 blocks would give about 155 million. A larger `n_blocks`
+raises `ValueError` before anything is allocated. Each of the `C(S, S/2)` combinations assigns half the blocks to
 the in-sample set and uses the remaining blocks out of sample.
 
 The default metric is the per-period Sharpe ratio, `mean(r) / sd(r)`, with

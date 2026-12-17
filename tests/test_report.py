@@ -252,3 +252,9 @@ def test_small_sample_warning_leaves_p_values_unchanged() -> None:
     assert res.reality_check == rc
     assert res.spa == sp
     assert res.stepm.to_dict() == st.to_dict()
+
+
+def test_audit_rejects_too_many_pbo_blocks() -> None:
+    returns = np.random.default_rng(0).normal(size=(200, 3))
+    with pytest.raises(ValueError, match="pbo_blocks must be at most 16"):
+        audit(returns, n_boot=10, pbo_blocks=30, seed=0)

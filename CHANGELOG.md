@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `cscv` and `audit` now reject more than 16 CSCV blocks (`n_blocks`,
+  `pbo_blocks`) with a `ValueError` instead of trying to allocate one entry
+  per split. The limit is `overfit_audit.pbo.MAX_CSCV_BLOCKS`. (#67)
+
 ## [0.3.0] - 2026-12-16
 
 ### Changed

@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from overfit_audit.pbo import cscv
+from overfit_audit.pbo import MAX_CSCV_BLOCKS, cscv
 
 
 def _mean(sample: np.ndarray) -> np.ndarray:
@@ -169,3 +169,23 @@ def test_cscv_rejects_invalid_metrics(
 ) -> None:
     with pytest.raises(ValueError, match=message):
         cscv(np.arange(8).reshape(4, 2), n_blocks=4, metric=metric)
+
+
+@pytest.mark.parametrize("n_blocks", [18, 30, 1000])
+def test_cscv_rejects_too_many_blocks_before_allocating(
+    n_blocks: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_allocation(*args: object, **kwargs: object) -> None:
+        raise AssertionError("cscv allocated before rejecting n_blocks")
+
+    returns = np.random.default_rng(0).normal(size=(2000, 3))
+    monkeypatch.setattr(np, "empty", no_allocation)
+    with pytest.raises(ValueError, match=f"n_blocks must be at most {MAX_CSCV_BLOCKS}"):
+        cscv(returns, n_blocks=n_blocks)
+
+
+def test_cscv_accepts_the_largest_supported_block_count() -> None:
+    returns = np.random.default_rng(0).normal(size=(64, 3))
+    result = cscv(returns, n_blocks=MAX_CSCV_BLOCKS)
+    assert MAX_CSCV_BLOCKS == 16
+    assert result.n_splits == 12870
