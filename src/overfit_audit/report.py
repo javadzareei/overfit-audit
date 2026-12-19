@@ -435,6 +435,8 @@ def audit(
     n_boot: int = 2000,
     pbo_blocks: int = 16,
     seed: _Seed = 0,
+    *,
+    hac_lags: int = 0,
 ) -> AuditReport:
     """Run an end-to-end overfitting audit on a matrix of trial returns.
 
@@ -468,6 +470,9 @@ def audit(
         with a note when ``T < 4 * pbo_blocks`` or ``N < 2``.
     seed : int or numpy.random.Generator or None, default 0
         Seed or generator controlling the stationary-bootstrap draws.
+    hac_lags : int, default 0
+        Positive lags select Newey-West standard errors for PSR and both DSR
+        probabilities. Zero keeps the IID calculation.
 
     Returns
     -------
@@ -560,19 +565,21 @@ def audit(
     selected_returns = values[:, selected_idx]
     selected_sharpe = float(sharpe_arr[selected_idx])
 
-    psr = probabilistic_sharpe_ratio(selected_returns, sr_benchmark=0.0)
+    psr = probabilistic_sharpe_ratio(selected_returns, hac_lags=hac_lags)
     eff = effective_n(returns, method="eigen")
     scaled_n_eff = float(eff.n_eff * (total_trials / n_cols))
 
     if n_cols == 1:
-        dsr_raw = deflated_sharpe_ratio(selected_returns, n_trials=1, sr_variance=0.0)
-        dsr_eff = deflated_sharpe_ratio(selected_returns, n_trials=1, sr_variance=0.0)
+        dsr_raw = deflated_sharpe_ratio(
+            selected_returns, n_trials=1, sr_variance=0.0, hac_lags=hac_lags
+        )
+        dsr_eff = dsr_raw
     else:
         dsr_raw = deflated_sharpe_ratio(
-            selected_returns, n_trials=total_trials, trial_sharpes=sharpe_arr
+            selected_returns, n_trials=total_trials, trial_sharpes=sharpe_arr, hac_lags=hac_lags
         )
         dsr_eff = deflated_sharpe_ratio(
-            selected_returns, n_trials=scaled_n_eff, trial_sharpes=sharpe_arr
+            selected_returns, n_trials=scaled_n_eff, trial_sharpes=sharpe_arr, hac_lags=hac_lags
         )
 
     pbo_result: PBOResult | None = None
@@ -624,6 +631,10 @@ def audit(
         stepm_result=stepm_result,
         small_sample_warning=small_sample_warning,
     )
+
+    if hac_lags:
+        unit = "lag" if hac_lags == 1 else "lags"
+        notes.append(f"PSR and both DSRs use Newey-West HAC (Bartlett, {hac_lags} {unit}).")
 
     return AuditReport(
         selected=selected_name,
