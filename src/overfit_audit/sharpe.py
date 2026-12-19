@@ -229,11 +229,12 @@ def _variance_term(returns: Any, m: Moments, hac_lags: int) -> float:
     z = (x - x.mean()) / x.std()
     # At lag zero the mean squared score is exactly the Mertens variance term.
     score = z - 0.5 * m.sharpe * (z**2 - 1.0)
-    total = float(score @ score)
+    # Each pair at lag k occurs in width - k windows. Include partial
+    # windows at both ends to recover the Bartlett weights in linear time.
     width = int(hac_lags) + 1
-    for lag in range(1, width):
-        total += 2 * (1 - lag / width) * float(score[lag:] @ score[:-lag])
-    return max(total / m.n_obs, 0.0)
+    prefix = np.cumsum(np.pad(score, (width, width - 1)))
+    sums = prefix[width:] - prefix[:-width]
+    return float(sums @ sums) / (width * m.n_obs)
 
 
 def _series_psr(returns: Any, m: Moments, benchmark: float, hac_lags: int) -> float:
@@ -246,8 +247,15 @@ def probabilistic_sharpe_ratio(
 ) -> float:
     """Per-period PSR against a benchmark (Bailey and Lopez de Prado, 2012).
 
-    Positive ``hac_lags`` uses Newey-West (1987) standard errors on ordered returns.
-    Zero retains the IID formula.
+    Parameters
+    ----------
+    returns
+        Ordered per-period excess returns.
+    sr_benchmark
+        Per-period Sharpe ratio to exceed.
+    hac_lags
+        Bartlett lag count for Newey-West (1987), from zero to one less than
+        the number of observations. Zero retains the IID formula.
     """
     return _series_psr(returns, moments(returns), sr_benchmark, hac_lags)
 
@@ -290,7 +298,18 @@ def min_track_record_length_from_returns(
     """Estimate MinTRL in periods from ordered returns (Bailey and Lopez de Prado, 2012).
 
     Hold the estimated variance fixed when inverting PSR at confidence ``1 - alpha``.
-    Use positive ``hac_lags`` for Newey-West (1987) or zero for IID.
+
+    Parameters
+    ----------
+    returns
+        Ordered per-period excess returns.
+    sr_benchmark
+        Per-period Sharpe ratio to exceed. Return infinity if it is not exceeded.
+    alpha
+        One-sided significance level in (0, 0.5).
+    hac_lags
+        Bartlett lag count as in :func:`probabilistic_sharpe_ratio`. Positive
+        values use Newey-West (1987). Zero retains the IID formula.
     """
     m = moments(returns)
     variance = _variance_term(returns, m, hac_lags)
@@ -398,7 +417,7 @@ def deflated_sharpe_ratio(
     method: Literal["exact", "approx"] = "exact",
     hac_lags: int = 0,
 ) -> DeflatedSharpe:
-    """Deflated Sharpe ratio of the selected strategy's returns.
+    """Deflated Sharpe ratio of the selected strategy (Bailey and Lopez de Prado, 2014).
 
     Parameters
     ----------

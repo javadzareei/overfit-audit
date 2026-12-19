@@ -279,6 +279,9 @@ def test_audit_reports_hac_for_both_trial_counts() -> None:
     report = audit(x, selected=0, n_boot=50, hac_lags=3)
     assert "Newey-West" in report.to_markdown()
     assert "3 lags" in json.dumps(report.to_dict())
+    assert report.psr == pytest.approx(
+        overfit_audit.sharpe.probabilistic_sharpe_ratio(x[:, 0], hac_lags=3)
+    )
     for dsr in (report.dsr, report.dsr_effective):
         assert dsr.probability == pytest.approx(
             overfit_audit.sharpe.probabilistic_sharpe_ratio(x[:, 0], dsr.sr0, hac_lags=3)

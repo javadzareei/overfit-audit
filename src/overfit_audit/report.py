@@ -468,11 +468,11 @@ def audit(
     pbo_blocks : int, default 16
         Even integer >= 4 specifying the number of CSCV blocks. PBO is skipped
         with a note when ``T < 4 * pbo_blocks`` or ``N < 2``.
+    seed : int or numpy.random.Generator or None, default 0
+        Seed or generator controlling the stationary-bootstrap draws.
     hac_lags : int, default 0
         Positive lags select Newey-West standard errors for PSR and both DSR
         probabilities. Zero keeps the IID calculation.
-    seed : int or numpy.random.Generator or None, default 0
-        Seed or generator controlling the stationary-bootstrap draws.
 
     Returns
     -------

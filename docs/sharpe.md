@@ -92,10 +92,9 @@ kurtosis $`\hat\gamma_4`$:
   can trigger an inconsistent-moments `ValueError`.
 - **Undercounting `n_trials`**: count every strategy or parameter set tried,
   including variants discarded early.
-- **Serial correlation**: the Mertens variance term assumes IID period returns;
-  for strongly autocorrelated returns, pair DSR with the stationary-bootstrap
-  tests in `overfit_audit.bootstrap`.
-- **Other PSR/DSR variants**: these functions follow the 2012 and 2014 papers
+- **Serial correlation**: the default assumes IID period returns. For ordered
+  observations, see [Serial dependence](#serial-dependence).
+- **Other PSR/DSR variants**: the defaults follow the 2012 and 2014 papers
   (variance term at the observed Sharpe ratio, divided by $`T - 1`$, IID). Later
   variants evaluate the variance term at the benchmark, divide by $`T`$, adjust for
   autocorrelation and scale the DSR standard error by the standard deviation of
