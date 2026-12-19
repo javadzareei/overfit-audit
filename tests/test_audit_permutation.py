@@ -9,6 +9,7 @@ import pytest
 from overfit_audit import audit
 
 
+@pytest.mark.filterwarnings("ignore:StepM with n_boot:UserWarning")
 def test_audit_is_invariant_to_trial_column_order() -> None:
     rng = np.random.default_rng(3)
     returns = pd.DataFrame(

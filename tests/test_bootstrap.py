@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import warnings
 from collections.abc import Callable
 from dataclasses import FrozenInstanceError
 
@@ -84,6 +85,7 @@ def test_spa_studentizes_the_single_trial_at_block_length_one() -> None:
     assert result.trial_names == ["trial_0"]
 
 
+@pytest.mark.filterwarnings("ignore:StepM with n_boot:UserWarning")
 def test_strong_edge_has_small_p_values_and_is_discovered() -> None:
     returns = np.random.default_rng(403).normal(-0.15, 1.0, size=(320, 5))
     returns[:, 2] += 0.95
@@ -100,6 +102,7 @@ def test_strong_edge_has_small_p_values_and_is_discovered() -> None:
     assert 0 <= romano_wolf.adjusted_p_values[2] < 0.01
 
 
+@pytest.mark.filterwarnings("ignore:StepM with n_boot:UserWarning")
 def test_null_p_values_are_large_on_average_over_seeds() -> None:
     p_values = []
     for seed in range(12):
@@ -178,6 +181,7 @@ def test_stepm_agrees_with_arch_on_stepwise_discoveries() -> None:
         )
 
 
+@pytest.mark.filterwarnings("ignore:StepM with n_boot:UserWarning")
 def test_stepm_critical_values_follow_step_order(monkeypatch: pytest.MonkeyPatch) -> None:
     returns = pd.DataFrame(
         [[1.0, 2.0, 3.0], [2.0, 3.0, 4.0], [3.0, 4.0, 5.0]],
@@ -196,6 +200,7 @@ def test_stepm_critical_values_follow_step_order(monkeypatch: pytest.MonkeyPatch
 BootstrapTest = Callable[..., RealityCheckResult | SPAResult | StepMResult]
 
 
+@pytest.mark.filterwarnings("ignore:StepM with n_boot:UserWarning")
 @pytest.mark.parametrize("test", [reality_check, spa, stepm])
 def test_bootstrap_benchmark_labels_defaults_and_reproducibility(test: BootstrapTest) -> None:
     rng = np.random.default_rng(143)
@@ -257,6 +262,26 @@ def test_constant_differential_among_real_trials_is_refused(test: BootstrapTest)
         test(with_copy, benchmark=bench)
 
 
+def test_stepm_warns_when_bootstrap_count_is_low() -> None:
+    data = np.random.default_rng(42).normal(size=(60, 2))
+
+    with pytest.warns(UserWarning, match="n_boot"):
+        result = stepm(data, n_boot=100, mean_block=4, seed=42)
+
+    assert result.n_boot == 100
+
+
+def test_stepm_does_not_warn_at_bootstrap_count_threshold() -> None:
+    data = np.random.default_rng(42).normal(size=(60, 2))
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=r".*n_boot.*", category=UserWarning)
+        result = stepm(data, n_boot=1000, mean_block=4, seed=42)
+
+    assert result.n_boot == 1000
+
+
+@pytest.mark.filterwarnings("ignore:StepM with n_boot:UserWarning")
 @pytest.mark.parametrize("test", [reality_check, spa, stepm])
 def test_pandas_benchmark_is_aligned_by_index(test: BootstrapTest) -> None:
     rng = np.random.default_rng(147)

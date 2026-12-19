@@ -62,6 +62,6 @@ returns = pd.DataFrame(
     columns=[f"variant_{i}" for i in range(20)],
 )
 
-report = audit(returns, n_trials=50, n_boot=500, pbo_blocks=8, seed=0)
+report = audit(returns, n_trials=50, n_boot=1000, pbo_blocks=8, seed=0)
 print(report.to_markdown())
 ```

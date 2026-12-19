@@ -97,6 +97,9 @@ bootstrap draws throughout. Each trial with $z_k$ above the critical value
 is discovered. The process ends when a step makes no discoveries or all
 trials are discovered.
 
+StepM emits a warning when n_boot is below 1,000 because the bootstrap
+quantile estimates may be noisy. The calculation still runs.
+
 The result stores the critical values in step order: `critical_values[k]` is
 the cutoff used in step `k + 1`. The final value may belong to the stopping
 step, which discovers no new trial. Discoveries are in descending statistic

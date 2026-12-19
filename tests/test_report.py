@@ -12,6 +12,8 @@ import overfit_audit
 from overfit_audit import audit, report
 from overfit_audit.report import AuditReport
 
+pytestmark = pytest.mark.filterwarnings("ignore:StepM with n_boot:UserWarning")
+
 
 def test_markdown_escapes_backslashes_before_table_separators() -> None:
     assert report._escape_md(r"a\|b") == r"a\\\|b"

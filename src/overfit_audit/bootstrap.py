@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import warnings
 from collections.abc import Hashable
 from dataclasses import asdict, dataclass
 from typing import Any
@@ -382,6 +383,12 @@ def stepm(
     if not 0.0 < alpha < 1.0:
         raise ValueError("alpha must be strictly between 0 and 1")
     means, centered, length, names = _prepare(returns, benchmark, n_boot, mean_block)
+    if n_boot < 1000:
+        warnings.warn(
+            "StepM with n_boot < 1000 may produce noisy bootstrap quantile estimates.",
+            UserWarning,
+            stacklevel=2,
+        )
     observed, draws = _studentized(means, centered, n_boot, length, seed)
     order = np.argsort(-observed, kind="stable")
     ordered_observed = observed[order]
