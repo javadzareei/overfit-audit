@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The package version is set in one place, `src/overfit_audit/__init__.py`; `pyproject.toml` reads it at build time, and the release workflow checks the tag against the built wheel.
+- CI pins every GitHub Action to a commit, checks out without saved credentials, lints the workflows with zizmor, type-checks with mypy and reports test coverage.
+
 ## [0.4.0] - 2026-12-18
 
 ### Added

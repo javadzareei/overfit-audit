@@ -918,11 +918,11 @@ def _candidate_bounds(
 
 def _trade_statistic(r: np.ndarray, statistic: str) -> np.ndarray:
     if statistic == "mean_r":
-        return np.mean(r, axis=-1, dtype=np.float64)
+        return np.asarray(np.mean(r, axis=-1, dtype=np.float64))
     if statistic == "total_r":
-        return np.sum(r, axis=-1, dtype=np.float64)
+        return np.asarray(np.sum(r, axis=-1, dtype=np.float64))
     if statistic == "sharpe_r":
-        mean = np.mean(r, axis=-1, dtype=np.float64)
+        mean = np.asarray(np.mean(r, axis=-1, dtype=np.float64))
         is_constant = np.min(r, axis=-1) == np.max(r, axis=-1)
         std = np.std(r, axis=-1, ddof=1, dtype=np.float64)
         zero_std = is_constant | (std == 0.0)

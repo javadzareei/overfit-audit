@@ -35,3 +35,12 @@ def test_wheel_ships_only_the_package() -> None:
     assert config["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"] == [
         "src/overfit_audit"
     ]
+
+
+def test_version_has_one_source() -> None:
+    if not PYPROJECT.is_file():
+        pytest.skip("pyproject.toml is not available")
+    config = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
+    assert "version" not in config["project"]
+    assert config["project"]["dynamic"] == ["version"]
+    assert config["tool"]["hatch"]["version"]["path"] == "src/overfit_audit/__init__.py"

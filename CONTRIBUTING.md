@@ -56,9 +56,9 @@ with `@pytest.mark.slow`.
 
 Maintainers release from `main`:
 
-1. Set the new version in `pyproject.toml`, `src/overfit_audit/__init__.py`
-   and `CITATION.cff`, and move the `Unreleased` changelog entries under a new
-   version heading.
+1. Set the new version in `src/overfit_audit/__init__.py` (the build reads it
+   from there) and `CITATION.cff`, and move the `Unreleased` changelog entries
+   under a new version heading.
 2. Merge that change with green CI.
 3. Push a tag `vX.Y.Z` that matches the version. The `Release` workflow
    builds the sdist and wheel, tests the wheel outside the source tree and

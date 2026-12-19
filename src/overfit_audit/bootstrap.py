@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Hashable
 from dataclasses import asdict, dataclass
-from typing import Any
+from typing import Any, TypeAlias
 
 import numpy as np
 import pandas as pd
@@ -26,9 +26,9 @@ __all__ = [
     "stepm",
 ]
 
-_Returns = ArrayLike | pd.DataFrame | pd.Series
-_Benchmark = ArrayLike | pd.Series
-_Seed = int | np.random.Generator | None
+_Returns: TypeAlias = ArrayLike | pd.DataFrame | pd.Series
+_Benchmark: TypeAlias = ArrayLike | pd.Series
+_Seed: TypeAlias = int | np.random.Generator | None
 
 
 def _json_label(label: Hashable) -> str | int | float | list[Any]:
@@ -164,7 +164,7 @@ def optimal_block_length(x: ArrayLike | pd.Series) -> float:
     log_size = math.log10(n_obs)
     run_length = max(5, math.ceil(log_size))
     max_lag = min(n_obs - 1, math.ceil(math.sqrt(n_obs)) + run_length)
-    lags = np.arange(1, max_lag + 1)
+    lags: np.ndarray = np.arange(1, max_lag + 1)
 
     cross = correlate(centered, centered)[n_obs - 1 : n_obs + max_lag]
     # The bandwidth rule normalizes each lag product with the two next-lag windows.
@@ -451,7 +451,7 @@ def _prepare(
         raise ValueError("n_boot must be a positive integer")
 
     benchmark = _align_benchmark(returns, benchmark)
-    benchmark_values = np.asarray(benchmark, dtype=np.float64)
+    benchmark_values: np.ndarray = np.asarray(benchmark, dtype=np.float64)
     if benchmark_values.ndim == 0:
         if not np.isfinite(benchmark_values):
             raise ValueError("benchmark must be finite")

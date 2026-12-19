@@ -261,6 +261,7 @@ def cscv(
         raise ValueError("each trial must vary over the retained periods")
 
     blocks = retained.reshape(n_blocks, -1, n_trials)
+    score: Callable[[np.ndarray], np.ndarray]
     if callable(metric):
         score = partial(_custom_scores, metric, blocks, purge=purge)
     elif isinstance(metric, str) and metric == "sharpe":

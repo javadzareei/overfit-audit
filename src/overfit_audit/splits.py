@@ -132,7 +132,7 @@ class WalkForward:
         ends = _label_end(label_end, len(X))
         for test_start in range(self.train_size, len(X) - self.test_size + 1, self.step):
             train_start = 0 if self.anchored else test_start - self.train_size
-            train = np.arange(train_start, test_start - self.purge, dtype=np.intp)
+            train: np.ndarray = np.arange(train_start, test_start - self.purge, dtype=np.intp)
             if ends is not None:
                 train = train[ends[train] < test_start]
             yield (
@@ -263,7 +263,7 @@ class CombinatorialPurgedKFold:
                 train_mask[start:stop] = False
                 if ends is not None:
                     train_mask[(rows < first) & (ends >= first)] = False
-                    train_mask[last + 1 : int(ends[first : last + 1].max()) + 1] = False
+                    train_mask[last + 1 : int(np.max(ends[first : last + 1])) + 1] = False
             yield np.flatnonzero(train_mask), np.concatenate(test_groups)
 
     def get_n_splits(
