@@ -12,7 +12,7 @@ import math
 import numpy as np
 import pandas as pd
 import pytest
-from scipy import stats
+from scipy import signal, stats
 
 from overfit_audit import sharpe as S
 
@@ -257,3 +257,50 @@ def test_degenerate_two_point_moments() -> None:
     assert S.psr_from_stats(1.0, 50, 0.0, 2.0, 5.0) == 1.0
     assert S.psr_from_stats(1.0, 50, 1.5, 2.0, 5.0) == 0.0
     assert S.min_track_record_length(1.0, 0.0, 2.0, 5.0) == 1.0
+
+
+def test_hac_inference_matches_bartlett_covariance() -> None:
+    # Newey and West (1987), using arch as an independent kernel implementation.
+    from arch.covariance.kernel import Bartlett
+
+    x = np.array([2, 3, 2, 1, -1, -3, -2, 1, 2, 4, 3, -1], dtype=float)
+    sr = S.sharpe_ratio(x)
+    z = (x - x.mean()) / x.std()
+    scores = np.column_stack((z, z**2))
+    cov = Bartlett(scores, bandwidth=2).cov.long_run
+    gradient = np.array([1.0, -sr / 2])
+    variance = gradient @ cov @ gradient
+    se = math.sqrt(variance / (len(x) - 1))
+    assert S.probabilistic_sharpe_ratio(x, hac_lags=2) == pytest.approx(stats.norm.cdf(sr / se))
+    dsr = S.deflated_sharpe_ratio(x, 2, sr_variance=0.1, hac_lags=2)
+    assert dsr.probability == pytest.approx(stats.norm.cdf((sr - dsr.sr0) / se))
+    length = S.min_track_record_length_from_returns(x, hac_lags=2)
+    assert length == pytest.approx(1 + variance * (stats.norm.ppf(0.95) / sr) ** 2)
+    assert S.probabilistic_sharpe_ratio(x, hac_lags=2) < S.probabilistic_sharpe_ratio(x)
+
+
+def test_zero_lags_recovers_iid() -> None:
+    x = [1, 2, -1, 4, -2]
+    m = S.moments(x)
+    assert S.probabilistic_sharpe_ratio(x, hac_lags=0) == S.probabilistic_sharpe_ratio(x)
+    assert S.min_track_record_length_from_returns(x, hac_lags=0) == S.min_track_record_length(
+        m.sharpe, skew=m.skew, kurtosis=m.kurtosis
+    )
+
+
+@pytest.mark.parametrize("lags", [-1, 3, True, 1.5])
+def test_hac_lags_must_be_valid(lags: int) -> None:
+    with pytest.raises(ValueError, match="hac_lags"):
+        S.probabilistic_sharpe_ratio([1, 2, 3], hac_lags=lags)
+
+
+@pytest.mark.parametrize(("rho", "scale"), [(-0.2, 4.17), (0.2, 2.88)])
+def test_bartlett_weights_match_lo_table_2(rho: float, scale: float) -> None:
+    # At zero SR the score is the standardized return. Lo (2002), Table 2
+    # uses exactly the Bartlett weights at 11 lags for a 12-month horizon.
+    noise = np.random.default_rng(40).normal(size=100_000)
+    x = signal.lfilter([1.0], [1.0, -rho], noise)
+    x -= x.mean()
+    benchmark = -1 / math.sqrt(len(x) - 1)
+    psr = S.probabilistic_sharpe_ratio(x, benchmark, hac_lags=11)
+    assert math.sqrt(12) * stats.norm.ppf(psr) == pytest.approx(scale, abs=0.1)

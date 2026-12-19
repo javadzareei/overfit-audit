@@ -101,7 +101,36 @@ kurtosis $`\hat\gamma_4`$:
   autocorrelation and scale the DSR standard error by the standard deviation of
   the maximum of $`N`$ standard normals, so their DSR can differ by 0.1 or more.
 
+## Serial dependence
+
+Pass ordered, equally spaced returns and a positive integer `hac_lags` smaller
+than the sample size to estimate a Newey-West standard error. For example,
+
+```python
+from overfit_audit import sharpe
+
+x = [2, 3, 2, 1, -1, -3, -2, 1, 2, 4, 3, -1]
+psr = sharpe.probabilistic_sharpe_ratio(x, hac_lags=2)
+dsr = sharpe.deflated_sharpe_ratio(x, 2, sr_variance=0.1, hac_lags=2)
+length = sharpe.min_track_record_length_from_returns(x, hac_lags=2)
+```
+
+For standardized returns `z` (population standard deviation) and the observed
+per-period Sharpe `s`, use the score `u = z - s * (z² - 1) / 2`. Its mean square
+is the IID variance term. Add twice the lagged cross-products divided by the
+sample size, weighted by `1 - k / (hac_lags + 1)` at lag `k`. Divide the result
+by `T - 1` for the squared standard error. DSR keeps the same selection hurdle.
+MinTRL holds the estimated long-run variance fixed when solving for length.
+
+Choose the lag window before comparing strategies. Long windows are noisy in
+short samples. The default of zero keeps the original IID calculation. Summary
+moments alone cannot identify serial dependence.
+
 ## References
+
+- Newey, W. K. and West, K. D. (1987). A simple, positive semi-definite,
+  heteroskedasticity and autocorrelation consistent covariance matrix.
+  Econometrica 55(3), 703–708.
 
 - Bailey, D. H. and Lopez de Prado, M. (2012). *The Sharpe ratio efficient
   frontier*. Journal of Risk 15(2), 3–44.

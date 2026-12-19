@@ -45,6 +45,7 @@ __all__ = [
     "psr_from_stats",
     "probabilistic_sharpe_ratio",
     "min_track_record_length",
+    "min_track_record_length_from_returns",
     "expected_max_standard_normal",
     "expected_max_sharpe",
     "dsr_from_stats",
@@ -204,15 +205,51 @@ def psr_from_stats(
     """
     sr_benchmark = _finite("sr_benchmark", sr_benchmark)
     se = sharpe_std_error(sr, n_obs, skew, kurtosis)
+    return _probability(sr, sr_benchmark, se)
+
+
+def _probability(sr: float, sr_benchmark: float, se: float) -> float:
     if se == 0.0:
         return 1.0 if sr > sr_benchmark else (0.0 if sr < sr_benchmark else 0.5)
     return float(special.ndtr((sr - sr_benchmark) / se))
 
 
-def probabilistic_sharpe_ratio(returns: Any, sr_benchmark: float = 0.0) -> float:
-    """Probabilistic Sharpe ratio of a return series against a per-period benchmark Sharpe."""
-    m = moments(returns)
-    return psr_from_stats(m.sharpe, m.n_obs, sr_benchmark, m.skew, m.kurtosis)
+def _variance_term(returns: Any, m: Moments, hac_lags: int) -> float:
+    """Bartlett long-run variance of the Sharpe influence function (Newey-West, 1987)."""
+    if (
+        isinstance(hac_lags, (bool, np.bool_))
+        or not isinstance(hac_lags, (int, np.integer))
+        or not 0 <= hac_lags < m.n_obs
+    ):
+        raise ValueError("hac_lags must be an integer between 0 and n_obs - 1")
+    if hac_lags == 0:
+        return sharpe_variance_term(m.sharpe, m.skew, m.kurtosis)
+
+    x = as_returns_1d(returns, min_obs=3)
+    z = (x - x.mean()) / x.std()
+    # At lag zero the mean squared score is exactly the Mertens variance term.
+    score = z - 0.5 * m.sharpe * (z**2 - 1.0)
+    total = float(score @ score)
+    width = int(hac_lags) + 1
+    for lag in range(1, width):
+        total += 2 * (1 - lag / width) * float(score[lag:] @ score[:-lag])
+    return max(total / m.n_obs, 0.0)
+
+
+def _series_psr(returns: Any, m: Moments, benchmark: float, hac_lags: int) -> float:
+    se = math.sqrt(_variance_term(returns, m, hac_lags) / (m.n_obs - 1))
+    return _probability(m.sharpe, _finite("sr_benchmark", benchmark), se)
+
+
+def probabilistic_sharpe_ratio(
+    returns: Any, sr_benchmark: float = 0.0, *, hac_lags: int = 0
+) -> float:
+    """Per-period PSR against a benchmark (Bailey and Lopez de Prado, 2012).
+
+    Positive ``hac_lags`` uses Newey-West (1987) standard errors on ordered returns.
+    Zero retains the IID formula.
+    """
+    return _series_psr(returns, moments(returns), sr_benchmark, hac_lags)
 
 
 def min_track_record_length(
@@ -233,12 +270,32 @@ def min_track_record_length(
     """
     sr = _finite("sr", sr)
     sr_benchmark = _finite("sr_benchmark", sr_benchmark)
+    factor = _length_factor(sr - sr_benchmark, alpha)
+    if math.isinf(factor):
+        return math.inf
+    return 1.0 + sharpe_variance_term(sr, skew, kurtosis) * factor
+
+
+def _length_factor(excess: float, alpha: float) -> float:
     if not 0.0 < alpha < 0.5:
         raise ValueError("alpha must be in (0, 0.5)")
-    if sr <= sr_benchmark:
+    if excess <= 0:
         return math.inf
-    z = float(special.ndtri(1.0 - alpha))
-    return 1.0 + sharpe_variance_term(sr, skew, kurtosis) * (z / (sr - sr_benchmark)) ** 2
+    return (float(special.ndtri(1.0 - alpha)) / excess) ** 2
+
+
+def min_track_record_length_from_returns(
+    returns: Any, sr_benchmark: float = 0.0, alpha: float = 0.05, *, hac_lags: int = 0
+) -> float:
+    """Estimate MinTRL in periods from ordered returns (Bailey and Lopez de Prado, 2012).
+
+    Hold the estimated variance fixed when inverting PSR at confidence ``1 - alpha``.
+    Use positive ``hac_lags`` for Newey-West (1987) or zero for IID.
+    """
+    m = moments(returns)
+    variance = _variance_term(returns, m, hac_lags)
+    factor = _length_factor(m.sharpe - _finite("sr_benchmark", sr_benchmark), alpha)
+    return math.inf if math.isinf(factor) else 1.0 + variance * factor
 
 
 def _expected_max_exact(n: float) -> float:
@@ -339,6 +396,7 @@ def deflated_sharpe_ratio(
     *,
     trial_sharpes: Any = None,
     method: Literal["exact", "approx"] = "exact",
+    hac_lags: int = 0,
 ) -> DeflatedSharpe:
     """Deflated Sharpe ratio of the selected strategy's returns.
 
@@ -360,6 +418,9 @@ def deflated_sharpe_ratio(
     method
         How to compute the expected maximum; see :func:`expected_max_standard_normal`.
         Use ``"approx"`` to reproduce numbers from the original paper.
+    hac_lags
+        Positive lags use Newey-West (1987) for the selected series. Zero uses
+        the IID standard error. The expected maximum is unchanged.
     """
     if isinstance(n_trials, (bool, np.bool_)):
         raise ValueError(f"n_trials must be a number of trials, not a bool ({n_trials!r})")
@@ -371,7 +432,7 @@ def deflated_sharpe_ratio(
     assert sr_variance is not None
     m = moments(returns)
     sr0 = expected_max_sharpe(n_trials, sr_variance, 0.0, method)
-    prob = psr_from_stats(m.sharpe, m.n_obs, sr0, m.skew, m.kurtosis)
+    prob = _series_psr(returns, m, sr0, hac_lags)
     return DeflatedSharpe(
         probability=prob,
         sharpe=m.sharpe,

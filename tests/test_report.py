@@ -272,3 +272,14 @@ def test_nonfinite_json_values_match_lookahead() -> None:
     for encode in (_json_label, _json_value):
         values = (float("nan"), float("inf"), float("-inf"), 2.5)
         assert encode(values) == [None, "inf", "-inf", 2.5]
+
+
+def test_audit_reports_hac_for_both_trial_counts() -> None:
+    x = np.random.default_rng(40).normal(size=(80, 3))
+    report = audit(x, selected=0, n_boot=50, hac_lags=3)
+    assert "Newey-West" in report.to_markdown()
+    assert "3 lags" in json.dumps(report.to_dict())
+    for dsr in (report.dsr, report.dsr_effective):
+        assert dsr.probability == pytest.approx(
+            overfit_audit.sharpe.probabilistic_sharpe_ratio(x[:, 0], dsr.sr0, hac_lags=3)
+        )
