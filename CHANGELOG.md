@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Optional Newey-West standard errors for PSR, DSR and return-based MinTRL.
+  The audit report names the kernel and lag count when enabled (#40).
+
 ## [0.4.0] - 2026-12-18
 
 ### Added

@@ -175,6 +175,9 @@ Conventions used across all modules:
 - **Sample estimates**: the Sharpe ratio uses the sample standard deviation
   of returns. DSR uses the sample variance of the supplied trial Sharpe
   ratios. Both use `ddof=1`.
+- **Serial dependence**: set `hac_lags` on `audit`, PSR, DSR or
+  `sharpe.min_track_record_length_from_returns` for [Newey-West standard
+  errors](docs/sharpe.md#serial-dependence). Zero retains the IID default.
 - **MinTRL**: `min_track_record_length` returns `math.inf`
   when the observed Sharpe ratio is at or below the benchmark.
 - **PBO**: the leftmost column wins an in-sample tie.

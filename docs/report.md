@@ -30,6 +30,10 @@ and returns a frozen `AuditReport`.
   is skipped with a note when `T < 4 * pbo_blocks` or `N < 2`.
 - `seed`: integer or `numpy.random.Generator` controlling the bootstrap draws.
 
+Use `audit(returns, hac_lags=5)` to estimate PSR and both DSR probabilities
+with [Newey-West standard errors](sharpe.md#serial-dependence). The report
+notes include the kernel and lag count. Zero preserves the IID default.
+
 ## What the report computes
 
 For the selected trial $s$ with per-period returns $r_{1,s}, \dots, r_{T,s}$:
