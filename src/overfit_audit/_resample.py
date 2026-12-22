@@ -64,15 +64,18 @@ def _draw_indices(
     mean_block: float,
     starts: np.random.Generator,
     rng: np.random.Generator,
+    n_source: int | None = None,
 ) -> np.ndarray:
+    # ``n_source`` rows are sampled into ``n_obs`` periods; by default they are equal.
+    n_source = n_obs if n_source is None else n_source
     p_new = 1.0 / float(mean_block)
     # Fill the block starts in place so peak memory is one int64 index array
     # plus one boolean array, with the same draws as before.
-    idx = starts.integers(0, n_obs, size=(n_boot, n_obs), dtype=np.int64)
+    idx = starts.integers(0, n_source, size=(n_boot, n_obs), dtype=np.int64)
     new_block = rng.random((n_boot, n_obs)) < p_new
     following = np.empty(n_boot, dtype=np.int64)
     for t in range(1, n_obs):
         np.add(idx[:, t - 1], 1, out=following)
-        following[following == n_obs] = 0
+        following[following == n_source] = 0
         np.copyto(idx[:, t], following, where=~new_block[:, t])
     return idx

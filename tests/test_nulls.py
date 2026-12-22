@@ -131,6 +131,25 @@ def test_block_bootstrap_uses_source_wraparound_for_any_output_length(n_obs: int
     np.testing.assert_array_equal(sample, (sample[0] + np.arange(n_obs)) % len(source))
 
 
+@pytest.mark.parametrize("n_obs", [1, 5, 8, 13, 40])
+def test_block_bootstrap_draws_only_the_indices_it_returns(n_obs: int) -> None:
+    source = pd.Series(np.arange(8.0))
+    sample = block_bootstrap(source, n_obs, mean_block=3.0, demean=False, seed=51)
+    assert sample.shape == (n_obs,)
+    assert set(sample) <= set(source)
+    steps = (sample[1:] - sample[:-1]) % len(source)
+    # Each step continues the block (+1 with wraparound) or restarts at any row.
+    assert np.any(steps == 1) or n_obs == 1
+
+    rng = np.random.default_rng(51)
+    block_bootstrap(source, n_obs, mean_block=3.0, demean=False, seed=rng)
+    expected = np.random.default_rng(51)
+    expected.integers(0, len(source), size=(1, n_obs))
+    expected.random((1, n_obs))
+    # Exactly n_obs starts and n_obs block decisions are drawn, whatever the source length.
+    assert rng.random() == expected.random()
+
+
 def test_block_bootstrap_demeans_source_before_joint_sampling() -> None:
     first = np.random.default_rng(37).normal(0.01, 0.02, 180)
     source = np.column_stack([first, 5 * first + 3])
