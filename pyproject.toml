@@ -47,7 +47,7 @@ dev = ["pytest>=7", "pytest-cov>=4", "arch>=7", "ruff>=0.5", "mypy>=1.8"]
 packages = ["src/overfit_audit"]
 
 [tool.hatch.build.targets.sdist]
-exclude = ["tools", "docs/reviews", "docs/reports", "docs/briefs", "reviews", "AGENTS.md", "docs/SPEC.md"]
+exclude = [".coderabbit.yaml", "tools", "docs/reviews", "docs/reports", "docs/briefs", "reviews", "AGENTS.md", "docs/SPEC.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

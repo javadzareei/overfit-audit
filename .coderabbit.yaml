@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+#
+# Trial of CodeRabbit until 2027-01-22. It reviews a pull request only when a maintainer comments
+# "@coderabbitai review", and it only comments: everything that would write code, labels or
+# descriptions is off, and so is its rating of contributions. A maintainer decides on every merge.
+early_access: false
+reviews:
+  auto_review:
+    enabled: false
+  disable_cache: true # Do not keep a copy of the code between reviews.
+  high_level_summary: false
+  review_status: false
+  review_progress: false
+  commit_status: false
+  in_progress_fortune: false
+  sequence_diagrams: false
+  estimate_code_review_effort: false
+  related_issues: false
+  related_prs: false
+  suggested_labels: false
+  suggested_reviewers: false
+  slop_detection:
+    enabled: false
+  finishing_touches:
+    docstrings:
+      enabled: false
+    unit_tests:
+      enabled: false
+    simplify:
+      enabled: false
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
+      enabled: false
+  pre_merge_checks:
+    docstrings:
+      mode: "off"
+    title:
+      mode: "off"
+    description:
+      mode: "off"
+    issue_assessment:
+      mode: "off"
+chat:
+  auto_reply: false
+  art: false
+knowledge_base:
+  learnings:
+    scope: local
+issue_enrichment:
+  planning:
+    enabled: false
+    auto_planning:
+      enabled: false
