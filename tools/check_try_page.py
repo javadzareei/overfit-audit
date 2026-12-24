@@ -183,7 +183,7 @@ def stop_a_slow_start(context: BrowserContext, home: str) -> tuple[str, list[str
     page.wait_for_timeout(3000)
     status = page.locator("#status").text_content() or ""
     page.close()
-    return status, [url for url in later if not url.endswith("/worker.js")]
+    return status, [url for url in later if url.startswith("https:")]
 
 
 def main() -> int:
