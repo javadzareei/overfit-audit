@@ -41,10 +41,15 @@ With little serial dependence in the daily trial differentials, the automatic
 length can be close to one. This is expected: at one the sampler still keeps
 the trial columns together, but it draws periods independently. Overlapping
 multi-period returns or smoothed series can have dependence across several
-periods; in that case, compare results with a longer block as a sensitivity
-check. For example, `reality_check(returns, benchmark, mean_block=5, seed=7)`
-sets the expected block length to five observations instead of estimating it.
-Five is an example, not a default or a rule for choosing the length.
+periods, and `reality_check(returns, benchmark, mean_block=5, seed=7)` sets the
+expected block length to five observations instead of estimating it.
+
+Do not read a longer block as a stricter test. In short histories it makes SPA and
+StepM reject a true null more often, not less: with 60 independent periods and 50
+trials without skill, the consistent SPA p-value was below 0.05 in 10 % of the
+searches with the automatic length, in 26 % with a block of 5 and in 74 % with a
+block of 20 ([measured rates](false-alarms.md#longer-blocks-raise-more-false-alarms)).
+Compare block lengths only when the history holds many blocks of each length.
 
 `n_boot` controls the number of joint resamples. Increase it when the p-value
 or a critical value lies near a decision threshold. Pass a fixed integer
@@ -165,21 +170,29 @@ minimum reportable value follows from the counting convention.
 
 ## Short samples
 
-All three tests are asymptotic. With few periods they reject a true null far
-more often than the nominal level. On pure noise (three trials, 300 data sets,
-`n_boot=200`) the share of p-values below 0.05 was:
+All three tests are asymptotic. With few periods, many trials or autocorrelated
+returns they reject a true null more often than the nominal level, SPA and StepM
+much more often than the Reality Check. This is how often the p-value was below
+0.05 in searches without any skill (4,000 per cell, independent normal returns):
 
-| T | Reality Check | consistent SPA |
-| --- | --- | --- |
-| 10 | 0.10 | 0.20 |
-| 30 | 0.06 | 0.08 |
-| 100 | 0.03 | 0.04 |
+| T | Reality Check, 5 trials | 50 trials | consistent SPA, 5 trials | 50 trials |
+| --- | --- | --- | --- | --- |
+| 30 | 6.2 % | 4.7 % | 10.2 % | 22.0 % |
+| 60 | 5.8 % | 4.3 % | 7.6 % | 10.8 % |
+| 120 | 5.6 % | 4.7 % | 6.7 % | 7.3 % |
+| 250 | 5.0 % | 5.1 % | 5.6 % | 6.7 % |
+| 1000 | 4.5 % | 5.8 % | 4.7 % | 5.8 % |
 
-These rates were measured for Reality Check and consistent SPA; StepM uses
-the same studentized bootstrap as SPA but was not measured separately. Treat Reality Check, SPA and StepM results from fewer than about 30
-periods as unreliable. The functions do not refuse short samples and do not
-adjust their p-values; `audit` adds a warning to its report when
-`T < overfit_audit.report.SMALL_SAMPLE_T` (30).
+StepM made a discovery about as often as SPA had a small p-value.
+[False alarms](false-alarms.md) has the rates for similar trials, fat tails, volatile
+phases and autocorrelated returns.
+
+Below 30 periods it gets worse: with 10 periods and three trials the share was 0.10
+for the Reality Check and 0.20 for SPA (300 data sets). The functions do not refuse
+short samples and do not adjust their p-values; `audit` adds a warning to its report
+when `T < overfit_audit.report.SMALL_SAMPLE_T` (30). Its overall answer also needs the
+deflated Sharpe ratio, and with that luck passed in fewer than 5 of 100 searches in
+every case we measured, from 30 periods on.
 
 ## References
 

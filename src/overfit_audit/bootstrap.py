@@ -232,12 +232,11 @@ def reality_check(
     and computes the maximum of sqrt(T) (m* - m). The p-value is the fraction
     of bootstrap maxima at least as large as the observed maximum.
 
-    The test is asymptotic and rejects too often in short samples. On pure
-    noise (three trials, 300 data sets) the share of p-values below 0.05 was
-    0.10 for Reality Check and 0.20 for consistent SPA at T = 10, 0.06 and
-    0.08 at T = 30, and 0.03 and 0.04 at T = 100. Treat p-values from fewer
-    than about 30 periods as unreliable; ``audit`` adds a warning below
-    ``overfit_audit.report.SMALL_SAMPLE_T``.
+    The test is asymptotic. In 4,000 simulated searches without skill per case
+    the share of p-values below 0.05 was between 0.03 and 0.07 for 30 to 1,000
+    periods without autocorrelation. With an autocorrelation of 0.2 it was 0.12
+    at T = 30 and 0.07 at T = 1,000 (docs/false-alarms.md). ``audit`` adds a
+    warning below ``overfit_audit.report.SMALL_SAMPLE_T`` periods.
 
     References
     ----------
@@ -297,12 +296,13 @@ def spa(
     whose z is below -sqrt(2 log log T), and its upper version centers all
     trials at zero. P-values include ties with the observed statistic.
 
-    The test is asymptotic and rejects too often in short samples. On pure
-    noise (three trials, 300 data sets) the share of p-values below 0.05 was
-    0.10 for Reality Check and 0.20 for consistent SPA at T = 10, 0.06 and
-    0.08 at T = 30, and 0.03 and 0.04 at T = 100. Treat p-values from fewer
-    than about 30 periods as unreliable; ``audit`` adds a warning below
-    ``overfit_audit.report.SMALL_SAMPLE_T``.
+    The test is asymptotic and rejects too often in short samples and wide
+    searches. In 4,000 simulated searches without skill per case the share of
+    consistent p-values below 0.05 was 0.10 for 5 and 0.22 for 50 independent
+    trials at T = 30, 0.08 and 0.11 at T = 60, and 0.06 and 0.07 at T = 250.
+    With an autocorrelation of 0.2 it was 0.42 for 50 trials at T = 30 and
+    still 0.09 at T = 1,000 (docs/false-alarms.md). ``audit`` adds a warning
+    below ``overfit_audit.report.SMALL_SAMPLE_T`` periods.
 
     References
     ----------
@@ -365,13 +365,12 @@ def stepm(
     rejection occurs. Adjusted p-values are the running maximum of
     bootstrap tail probabilities in descending statistic order.
 
-    StepM is asymptotic and uses the same studentized bootstrap as SPA. Its
-    small-sample error rate was not measured separately. For Reality Check
-    and consistent SPA on pure noise (three trials, 300 data sets) the share
-    of p-values below 0.05 was 0.10 and 0.20 at T = 10, 0.06 and 0.08 at
-    T = 30, and 0.03 and 0.04 at T = 100. Treat StepM discoveries from fewer
-    than about 30 periods with care; ``audit`` adds a warning below
-    ``overfit_audit.report.SMALL_SAMPLE_T``.
+    StepM is asymptotic and uses the same studentized bootstrap as SPA. In
+    simulated searches without skill it made a discovery about as often as the
+    consistent SPA p-value was below 0.05: in 21% of the searches with 50
+    independent trials at T = 30, in 10% at T = 60 and in 6% at T = 250, and
+    more often with autocorrelated returns (docs/false-alarms.md). ``audit``
+    adds a warning below ``overfit_audit.report.SMALL_SAMPLE_T`` periods.
 
     References
     ----------

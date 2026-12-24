@@ -1,0 +1,55 @@
+"""The rates in docs/false-alarms.md come from benchmarks/, which has to keep working."""
+
+import importlib.util
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = ROOT / "benchmarks/false_alarms.py"
+
+pytestmark = pytest.mark.skipif(
+    not SCRIPT.is_file(), reason="benchmarks/ is not in the source distribution"
+)
+
+
+def _script():
+    spec = importlib.util.spec_from_file_location("false_alarms", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_study_still_runs_and_its_batches_add_up() -> None:
+    study = _script()
+    for market in study.MARKETS:
+        whole = study.count(market, 30, 5, range(4), n_boot=50)
+        halves = [study.count(market, 30, 5, half, n_boot=50) for half in (range(2), range(2, 4))]
+        assert whole["samples"] == 4
+        assert halves[0] + halves[1] == +whole
+    _, hits = study.count_blocks((("momentum", 30, 5), range(1)))
+    assert hits["samples"] == 1
+
+
+def test_the_page_shows_the_measured_rates() -> None:
+    rows = json.loads((ROOT / "benchmarks/false_alarms.json").read_text(encoding="utf-8"))["rows"]
+    page = (ROOT / "docs/false-alarms.md").read_text(encoding="utf-8")
+    tables = {
+        "all": "## All checks together",
+        "spa": "## SPA and StepM",
+        "reality_check": "## Reality Check",
+    }
+    for check, heading in tables.items():
+        section = page.split(heading, 1)[1].split("\n## ", 1)[0]
+        shown = re.findall(r"(\d+\.\d) %(?= \|)", section)
+        expected = [
+            f"{100 * row[check][0]:.1f}"
+            for market in dict.fromkeys(row["market"] for row in rows)
+            for n_trials in (5, 50)
+            for row in rows
+            if row["market"] == market and row["n_trials"] == n_trials
+        ]
+        assert shown == expected
+    assert max(row["all"][2] for row in rows) < 0.05, "the page says that it stays below 5 %"

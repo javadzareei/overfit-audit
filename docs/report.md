@@ -134,12 +134,15 @@ same result.
   Treat the effective-N DSR as a secondary diagnostic, never as the main
   pass/fail gate.
 - **Short samples**: Reality Check, SPA and StepM are asymptotic and reject
-  a true null far more often than 5% when `T` is small (about 10% for Reality
-  Check and 20% for consistent SPA at `T = 10`; see `docs/bootstrap.md`). When
+  a true null more often than 5% when `T` is small, SPA and StepM much more
+  often: in 22 of 100 searches with 50 independent trials and 30 periods.
+  [False alarms](false-alarms.md) has the measured rates. When
   `T < SMALL_SAMPLE_T` (the module constant `overfit_audit.report.SMALL_SAMPLE_T`,
   30), `audit()` adds a sentence to the notes saying these p-values are
   unreliable and sets `small_sample_warning` (also in `to_dict()`). It does not
-  refuse the input or change any p-value.
+  refuse the input or change any p-value. From 30 periods on, luck passed the
+  DSR, SPA and PBO together in fewer than 5 of 100 searches in every case we
+  measured.
 - **Units**: Sharpe ratios are per period. Supply excess returns if a nonzero
   risk-free rate matters for Sharpe, PSR, and DSR.
 

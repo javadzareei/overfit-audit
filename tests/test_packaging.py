@@ -17,6 +17,7 @@ def test_sdist_excludes_development_files() -> None:
     config = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
     exclude = set(config["tool"]["hatch"]["build"]["targets"]["sdist"]["exclude"])
     required = {
+        "benchmarks",
         "tools",
         "docs/reviews",
         "docs/reports",

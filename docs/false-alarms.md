@@ -1,0 +1,114 @@
+# How often the checks call luck a discovery
+
+A check with a bar of 5 % should be fooled by pure luck in about 5 of 100 searches. Theory promises that for long
+histories. This page shows what `audit()` really does with short and long ones.
+
+Each cell below is the result of 4,000 simulated searches, 200,000 in total, with overfit-audit 0.7.0. No variant has
+any skill: its true mean return is zero. So everything that passes is a false alarm. A rate near 5 % is known to about
+0.7 percentage points, one near 30 % to about 1.5 (95 % intervals).
+
+The simulated returns are of five kinds: independent normal returns; variants of one idea, where every pair has a
+correlation of 0.8; fat tails (Student t with 5 degrees of freedom); calm and wild phases (GARCH); and returns that
+repeat a fifth of the one before (autocorrelation 0.2), as with positions held over several periods or stale prices.
+`T` is the number of periods.
+
+## All checks together
+
+This is how often luck passed all three bars at once: a deflated Sharpe ratio (DSR) of at least 0.95, a SPA p-value
+below 0.05, and a PBO below 0.50 where `T` is long enough for one (from 64 periods on).
+
+| Returns | Variants | T = 30 | T = 60 | T = 120 | T = 250 | T = 1000 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Independent, normal | 5 | 0.2 % | 0.1 % | 0.1 % | 0.1 % | 0.1 % |
+| | 50 | 0.3 % | 0.2 % | 0.1 % | 0.0 % | 0.1 % |
+| Similar variants | 5 | 3.8 % | 3.4 % | 1.6 % | 1.5 % | 2.0 % |
+| | 50 | 3.6 % | 3.9 % | 2.1 % | 2.2 % | 2.1 % |
+| Fat tails | 5 | 0.4 % | 0.1 % | 0.2 % | 0.2 % | 0.1 % |
+| | 50 | 0.3 % | 0.2 % | 0.2 % | 0.1 % | 0.1 % |
+| Calm and wild phases | 5 | 0.3 % | 0.0 % | 0.2 % | 0.1 % | 0.1 % |
+| | 50 | 0.2 % | 0.3 % | 0.2 % | 0.1 % | 0.1 % |
+| Autocorrelation 0.2 | 5 | 0.8 % | 0.7 % | 0.5 % | 0.4 % | 0.6 % |
+| | 50 | 0.7 % | 0.6 % | 0.5 % | 0.4 % | 0.4 % |
+
+It stayed below 5 % in every case, and so did the DSR alone (at most 4.3 %). When the variants have little in common, the
+DSR is much stricter than its bar says. This study does not measure the other side: how often real skill is missed.
+
+## SPA and StepM
+
+The SPA test (the consistent p-value) at 5 %. StepM uses the same statistic and differs by at most 1.3 points.
+
+| Returns | Variants | T = 30 | T = 60 | T = 120 | T = 250 | T = 1000 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Independent, normal | 5 | 10.2 % | 7.6 % | 6.7 % | 5.6 % | 4.7 % |
+| | 50 | 22.0 % | 10.8 % | 7.3 % | 6.7 % | 5.8 % |
+| Similar variants | 5 | 8.6 % | 6.4 % | 5.2 % | 5.1 % | 5.1 % |
+| | 50 | 11.2 % | 7.8 % | 5.9 % | 5.0 % | 5.4 % |
+| Fat tails | 5 | 10.4 % | 6.9 % | 5.2 % | 5.2 % | 5.3 % |
+| | 50 | 17.0 % | 8.8 % | 5.7 % | 4.9 % | 5.3 % |
+| Calm and wild phases | 5 | 11.0 % | 7.6 % | 6.2 % | 5.9 % | 4.7 % |
+| | 50 | 22.1 % | 10.9 % | 7.2 % | 6.1 % | 5.3 % |
+| Autocorrelation 0.2 | 5 | 17.1 % | 15.2 % | 12.3 % | 8.6 % | 7.3 % |
+| | 50 | 42.0 % | 27.4 % | 18.3 % | 13.8 % | 9.3 % |
+
+**On its own, a small SPA p-value or a StepM discovery is weak evidence** when the history is short, the search is wide
+or the returns are autocorrelated. With independent returns, 50 variants need about 250 periods before the rate comes
+near 5 %. With autocorrelated returns 1,000 periods are not enough.
+
+## Reality Check
+
+| Returns | Variants | T = 30 | T = 60 | T = 120 | T = 250 | T = 1000 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Independent, normal | 5 | 6.2 % | 5.8 % | 5.6 % | 5.0 % | 4.5 % |
+| | 50 | 4.7 % | 4.3 % | 4.7 % | 5.1 % | 5.8 % |
+| Similar variants | 5 | 7.0 % | 6.0 % | 5.1 % | 5.2 % | 5.2 % |
+| | 50 | 7.3 % | 6.0 % | 5.1 % | 5.0 % | 5.0 % |
+| Fat tails | 5 | 6.9 % | 5.1 % | 4.7 % | 4.8 % | 5.1 % |
+| | 50 | 3.4 % | 2.6 % | 3.2 % | 4.2 % | 5.0 % |
+| Calm and wild phases | 5 | 6.9 % | 5.9 % | 5.3 % | 5.8 % | 4.9 % |
+| | 50 | 6.2 % | 5.7 % | 5.1 % | 4.8 % | 4.9 % |
+| Autocorrelation 0.2 | 5 | 11.8 % | 11.1 % | 10.5 % | 7.8 % | 6.5 % |
+| | 50 | 12.4 % | 12.2 % | 11.0 % | 8.5 % | 7.3 % |
+
+White's Reality Check keeps its promise better in short histories, because it does not divide by an estimated standard
+deviation. It is too generous with autocorrelated returns as well.
+
+## Longer blocks raise more false alarms
+
+It is tempting to set a longer `mean_block` to be on the safe side. In short histories that does the opposite, above
+all for SPA and StepM: with few blocks in the sample, the estimated standard deviation comes out too small. This is the
+SPA test at 5 % with the automatic length and with 5, 10 and 20 periods (2,000 searches per cell):
+
+| Returns | T | Variants | automatic | 5 | 10 | 20 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Independent, normal | 60 | 5 | 7.6 % | 12.0 % | 19.1 % | 27.5 % |
+| Independent, normal | 60 | 50 | 9.8 % | 25.7 % | 48.2 % | 74.5 % |
+| Independent, normal | 250 | 5 | 5.0 % | 6.4 % | 8.3 % | 11.6 % |
+| Independent, normal | 250 | 50 | 7.0 % | 10.2 % | 16.2 % | 27.9 % |
+| Autocorrelation 0.2 | 60 | 5 | 14.4 % | 15.2 % | 21.3 % | 30.6 % |
+| Autocorrelation 0.2 | 60 | 50 | 26.6 % | 37.8 % | 58.6 % | 79.7 % |
+| Autocorrelation 0.2 | 250 | 5 | 8.6 % | 8.1 % | 9.1 % | 12.6 % |
+| Autocorrelation 0.2 | 250 | 50 | 15.2 % | 14.8 % | 19.7 % | 30.3 % |
+
+The Reality Check moves less. With 250 autocorrelated periods, 50 variants and a block of 10 it came down from 9.7 % to
+6.9 %. With 60 periods and a block of 20 it was between 16 % and 20 % in all four cases. So leave `mean_block` alone
+unless the history holds many blocks of the length you want.
+
+## One check is not enough
+
+- The probabilistic Sharpe ratio ignores the search. The best of 5 variants without skill passed 0.95 in 11 to 39 of 100
+  searches, the best of 50 in 23 to 99.
+- PBO below 0.50 is no proof either. Without skill it happened in 33 to 56 of 100 searches, as one would expect from a
+  measure that is centred near one half. A high PBO is a warning; a PBO just below one half says little.
+
+## Repeat it
+
+[benchmarks/false_alarms.py](../benchmarks/false_alarms.py) runs the study with fixed seeds, and
+[benchmarks/false_alarms.json](../benchmarks/false_alarms.json) holds all rates with their intervals.
+
+```bash
+python benchmarks/false_alarms.py --samples 200            # some minutes on one computer
+python benchmarks/false_alarms.py --samples 200 --blocks   # the comparison of block lengths
+```
+
+All 4,000 samples took about 10 hours of processor time, spread over 40 rented machines with
+[benchmarks/false_alarms_modal.py](../benchmarks/false_alarms_modal.py).
