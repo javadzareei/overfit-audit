@@ -1,0 +1,44 @@
+# Opens docs/try/ in Chrome and compares its answers with the command line.
+# Both use the newest release on PyPI, so it also runs once a week.
+
+name: Try page
+
+on:
+  pull_request:
+    paths:
+      - docs/try/**
+      - tools/check_try_page.py
+      - .github/workflows/try-page.yml
+  push:
+    branches: [main]
+    paths:
+      - docs/try/**
+      - tools/check_try_page.py
+      - .github/workflows/try-page.yml
+  schedule:
+    - cron: "41 5 * * 4"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    name: same numbers in the browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.14"
+      - run: python -m pip install --only-binary=":all:" overfit-audit playwright==1.66.1
+      - run: python tools/check_try_page.py --screenshots pictures
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: pictures
+          path: pictures
+          retention-days: 7

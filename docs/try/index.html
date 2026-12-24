@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Is your best backtest just luck? Try overfit-audit in the browser</title>
+<meta name="description" content="Check a CSV file of backtest returns for overfitting. The calculation runs on your own computer; the file is not uploaded.">
+<!-- The browser itself refuses every connection that is not on this list. The list and the text
+     under "What this page loads" have to name the same servers; tests/test_try_page.py checks it. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: https://cdn.jsdelivr.net/pyodide/ 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self' https://cdn.jsdelivr.net/pyodide/ https://pypi.org https://files.pythonhosted.org; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<link rel="stylesheet" href="try.css">
+<script type="module" src="try.js"></script>
+</head>
+<body>
+<main>
+  <h1>Is your best backtest just luck?</h1>
+  <p class="lead">You tried many variants of a trading rule and kept the best one. This page estimates how
+    good the best one would look if none of them had any skill.</p>
+  <p class="private"><strong>Your file stays on your computer.</strong> The calculation runs inside this
+    browser tab, and nothing is uploaded. You can check it: try the example, disconnect from the internet, then
+    choose your file. It still works.</p>
+
+  <section aria-labelledby="see">
+    <h2 id="see">See an answer first</h2>
+    <p>The example holds made-up returns of 40 trading rules on a random walk. None of them has any skill.</p>
+    <button type="button" id="example">Audit the example</button>
+  </section>
+
+  <form id="form" aria-labelledby="own">
+    <h2 id="own">Try it with your own CSV</h2>
+    <p>One row for each day (or hour, or month), one column for <strong>every variant you tried</strong>, names
+      in the first line. A date column is optional.</p>
+    <pre class="sample" aria-label="Example of a file">date,fast5_slow50,fast5_slow100,fast10_slow50
+2024-01-02,0.0041,0.0000,-0.0012
+2024-01-03,-0.0020,0.0035,0.0007</pre>
+
+    <p><label for="file">CSV file</label>
+      <input type="file" id="file" accept=".csv,.tsv,.txt,text/csv,text/plain" required></p>
+
+    <fieldset>
+      <legend>Does the file hold every variant you tried?</legend>
+      <label><input type="radio" name="tries" value="all" checked> Yes, one column for each</label>
+      <label><input type="radio" name="tries" value="more"> No, I tried
+        <input type="number" id="n-trials" min="1" step="1" inputmode="numeric" aria-label="Number of variants tried in all">
+        in all, including the missing ones</label>
+      <p class="hint">For the missing ones, the page assumes that they had no skill. A file with all of them gives a
+        better answer.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>What are the numbers?</legend>
+      <label><input type="radio" name="values" value="" checked> Returns of each period, such as 0.0041 or 0.41%</label>
+      <label><input type="radio" name="values" value="equity"> Account values (an equity curve)</label>
+    </fieldset>
+
+    <p><label for="periods">Rows in a year</label>
+      <select id="periods">
+        <option value="">do not show yearly numbers</option>
+        <option value="252" selected>252 (trading days)</option>
+        <option value="365">365 (every day, such as crypto)</option>
+        <option value="52">52 (weeks)</option>
+        <option value="12">12 (months)</option>
+      </select></p>
+    <p><label for="output">Answer</label>
+      <select id="output">
+        <option value="">in plain words</option>
+        <option value="--markdown">table with all numbers</option>
+        <option value="--json">JSON</option>
+      </select></p>
+    <button type="submit">Audit my file</button>
+  </form>
+
+  <section id="answer" aria-labelledby="answer-title" hidden>
+    <h2 id="answer-title" tabindex="-1">Answer</h2>
+    <p id="status" role="status"></p>
+    <button type="button" id="stop" hidden>Stop</button>
+    <p id="verdict" hidden></p>
+    <div id="result" hidden></div>
+    <div id="again" hidden>
+      <p>The same answer on the command line:</p>
+      <pre id="command"></pre>
+      <p id="save-example" hidden><a id="example-file" download="trials.csv">Save the example file</a></p>
+    </div>
+  </section>
+
+  <section aria-labelledby="means">
+    <h2 id="means">What the answer means</h2>
+    <p>It describes your backtest. It does not predict or guarantee future results, and it is not investment
+      advice. The audit sees only the numbers: a backtest that looks into the future passes easily.
+      <a href="https://github.com/javadzareei/overfit-audit/blob/main/docs/command-line.md#4-read-the-answer">How to read the answer</a></p>
+  </section>
+
+  <section aria-labelledby="loads">
+    <h2 id="loads">What this page loads</h2>
+    <p>Nothing until you press a button. Then it loads free software, once:</p>
+    <ul>
+      <li>Python for the browser (<a href="https://pyodide.org">Pyodide</a>) with NumPy, SciPy and pandas, from
+        <code>cdn.jsdelivr.net</code></li>
+      <li>the current release of <a href="https://pypi.org/project/overfit-audit/">overfit-audit</a>, from
+        <code>pypi.org</code> and <code>files.pythonhosted.org</code></li>
+    </ul>
+    <p>These servers see your internet address, as with every download, but not your file. The page is hosted by GitHub.
+      It sets no cookies and counts no visitors. The <a href="https://github.com/javadzareei/overfit-audit/tree/main/docs/try">source of this page</a>
+      is short, and you can read it.</p>
+  </section>
+</main>
+<noscript><p>This page needs JavaScript. Without it, use the
+  <a href="https://github.com/javadzareei/overfit-audit/blob/main/docs/command-line.md">command line</a>.</p></noscript>
+</body>
+</html>
