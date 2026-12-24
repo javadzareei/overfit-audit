@@ -1,5 +1,8 @@
 # Publishes docs/try/ as https://javadzareei.github.io/overfit-audit/try/.
 # Needs one setting: Settings > Pages > Source: GitHub Actions.
+#
+# One deployment replaces the whole site: the documentation site (#46) has to be published from here too.
+# Whatever is merged into docs/try/ is live a minute later, so review it as code, not as documentation.
 
 name: Pages
 
@@ -29,6 +32,7 @@ jobs:
         with:
           persist-credentials: false
       - run: |
+          if find docs/try -type l | grep .; then echo "::error::links in docs/try would publish other files"; exit 1; fi
           mkdir site
           cp -r docs/try site/try
           printf '<!doctype html><meta charset="utf-8"><title>overfit-audit</title><meta http-equiv="refresh" content="0; url=try/"><a href="try/">Audit your own CSV file</a>\n' > site/index.html

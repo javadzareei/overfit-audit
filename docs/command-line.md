@@ -1,8 +1,8 @@
 # Audit a CSV file from the command line
 
 This page takes you from installing the package to an answer about your own backtest, without
-writing Python. The [browser page](https://javadzareei.github.io/overfit-audit/try/) does the same without installing
-anything.
+writing Python. The [browser page](https://javadzareei.github.io/overfit-audit/try/) gives the same answer without
+installing anything, with the most common options.
 
 > The command is new in 0.6.0. If `overfit-audit` is not found, your version is older: update it with
 > `pip install --upgrade overfit-audit`.
