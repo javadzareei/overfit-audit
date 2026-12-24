@@ -48,6 +48,7 @@ nav:
 
 theme:
   name: material
+  font: false  # system fonts, so that reading a page asks no other server for them
   features:
     - content.action.edit
     - content.code.copy
