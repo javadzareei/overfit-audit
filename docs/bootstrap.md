@@ -113,7 +113,8 @@ autocovariances $\gamma_{hk}$ and the Politis-Romano weights
 $(1-h/T)(1-1/L)^h+(h/T)(1-1/L)^{T-h}$; the circular form is computed with one
 FFT.
 The original-sample standard deviations are also used in the bootstrap
-statistics. The three p-values use different trial means under the null.
+statistics, unless you ask for [new ones in every resample](#studentize-every-resample).
+The three p-values use different trial means under the null.
 
 | Field | Mean retained in each trial's bootstrap distribution |
 | --- | --- |
@@ -131,8 +132,8 @@ statistic of zero has p-value one for all three variants.
 error rate at `alpha`. It orders trials by $z_k$ from largest to smallest.
 At each step it estimates the $1-\alpha$ quantile of the bootstrap maximum
 over the remaining trials. It centers their differentials at their sample
-means and uses the original long-run standard deviations and the same
-bootstrap draws throughout. Each trial with $z_k$ above the critical value
+means and uses the same bootstrap draws throughout, with the original long-run
+standard deviations or [new ones in every resample](#studentize-every-resample). Each trial with $z_k$ above the critical value
 is discovered. The process ends when a step makes no discoveries or all
 trials are discovered.
 
@@ -148,6 +149,29 @@ p-value is the largest empirical upper-tail probability encountered up to
 that trial, using the bootstrap maximum over the ordered suffix for each
 probability. A p-value or a discovery concerns the supplied family of
 trials and the given benchmark.
+
+## Studentize every resample
+
+`spa(returns, studentize="resample")` and `stepm(returns, studentize="resample")` divide each
+resampled mean by the standard deviation $\hat\omega_k^*$ of the same resample instead of the
+$\hat\omega_k$ of the original data. It comes from the same formula and block length. Romano and
+Wolf compute the critical values of their studentized StepM in this way (Algorithm 4.2 in the
+[working paper](https://econ-papers.upf.edu/papers/712.pdf)).
+
+The observed statistic stays the same. What changes is its yardstick: in a short history the
+estimate $\hat\omega_k$ itself is uncertain, and among many trials one will have a large $z_k$ only
+because its $\hat\omega_k$ came out small. The default ignores that. With `"resample"` the
+bootstrap repeats it.
+
+In simulated searches without skill and without autocorrelation, the SPA p-value was below 0.05
+in 3 % to 7 % of the cases from 30 periods on, where the default gave up to 23 %. With an
+autocorrelation of 0.2 it was at most 10 % instead of 42 %. From 120 periods on, real skill was
+found almost as often as before; with 30 periods and 50 trials clearly less often
+([measured rates](false-alarms.md#studentize-every-resample)). Use it when the history is
+short or the search is wide.
+
+It takes about twice as long. `"sample"` stays the default, because it is the test of Hansen's
+paper and gives the numbers of earlier versions; `audit` uses it too.
 
 ## Conventions for finite resamples
 

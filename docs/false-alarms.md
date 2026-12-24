@@ -65,7 +65,8 @@ The SPA test (the consistent p-value) at 5 %. StepM uses the same statistic and 
 
 **On its own, a small SPA p-value or a StepM discovery is weak evidence** when the history is short, the search is wide
 or the returns are autocorrelated. With independent returns, 50 variants need about 250 periods before the rate comes
-near 5 %. With autocorrelated returns 1,000 periods are not enough.
+near 5 %. With autocorrelated returns 1,000 periods are not enough. [There is an option](#studentize-every-resample) that
+repairs most of this.
 
 ## Reality Check
 
@@ -108,6 +109,35 @@ The Reality Check moves less. With 250 autocorrelated periods, 50 variants and a
 6.9 %. With 60 periods and a block of 20 it was between 16 % and 20 % in all four cases. So leave `mean_block` alone
 unless the history holds many blocks of the length you want.
 
+## Studentize every resample
+
+`spa(returns, studentize="resample")` and `stepm(returns, studentize="resample")` estimate the standard deviations again
+in every resample ([how it works](bootstrap.md#studentize-every-resample)). That repairs most of the damage. The SPA test
+at 5 % again, now with this option (2,000 searches per cell):
+
+| Returns | Variants | T = 30 | T = 60 | T = 120 | T = 250 |
+| --- | --- | --- | --- | --- | --- |
+| Independent, normal | 5 | 5.4 % | 5.9 % | 5.8 % | 4.6 % |
+| | 50 | 4.2 % | 4.8 % | 5.1 % | 5.5 % |
+| Similar variants | 5 | 7.2 % | 5.0 % | 5.1 % | 4.5 % |
+| | 50 | 6.2 % | 6.2 % | 5.8 % | 4.7 % |
+| Fat tails | 5 | 6.0 % | 6.1 % | 4.8 % | 5.2 % |
+| | 50 | 3.0 % | 3.5 % | 4.3 % | 4.8 % |
+| Calm and wild phases | 5 | 7.1 % | 6.0 % | 5.8 % | 5.7 % |
+| | 50 | 4.2 % | 5.1 % | 5.0 % | 4.7 % |
+| Autocorrelation 0.2 | 5 | 10.0 % | 9.8 % | 8.2 % | 6.2 % |
+| | 50 | 9.1 % | 9.9 % | 8.3 % | 7.5 % |
+
+Without autocorrelation the rate stays between 3.0 % and 7.2 %. The default reaches 22.6 % on the same data. With
+autocorrelated returns it is still too high, but never above 10 % instead of 41.7 %. With 1,000 autocorrelated periods
+and 50 variants it is 6.3 % instead of 9.2 % (1,000 searches), and with independent returns nothing changes there.
+
+What does it cost? In a second round one variant had real skill, with a mean of four standard errors. Without
+autocorrelation the default found it in 81 to 99 of 100 searches. From 120 periods on the option finds it at most 3 of
+100 searches less often. With 30 periods and 50 variants it finds 67 to 90 of 100 instead of 87 to 96; a part of that gap
+is the false alarms that the default adds. With autocorrelated returns the loss is larger: 62 instead of 74 of 100 with
+120 periods and 50 variants.
+
 ## One check is not enough
 
 - The probabilistic Sharpe ratio ignores the search. The best of 5 variants without skill passed 0.95 in 11 to 39 of 100
@@ -118,11 +148,13 @@ unless the history holds many blocks of the length you want.
 ## Repeat it
 
 [benchmarks/false_alarms.py](../benchmarks/false_alarms.py) runs the study with fixed seeds, and
-[benchmarks/false_alarms.json](../benchmarks/false_alarms.json) holds all rates with their intervals.
+[benchmarks/false_alarms.json](../benchmarks/false_alarms.json) holds all rates with their intervals. The two
+comparisons are in the files next to it.
 
 ```bash
 python benchmarks/false_alarms.py --samples 200            # some minutes on one computer
 python benchmarks/false_alarms.py --samples 200 --blocks   # the comparison of block lengths
+python benchmarks/false_alarms.py --samples 200 --studentize   # the default against the option
 ```
 
 All 4,000 samples took about 12 hours of processor time. Most of them ran on 40 rented machines with

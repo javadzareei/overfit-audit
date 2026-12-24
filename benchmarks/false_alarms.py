@@ -6,7 +6,8 @@ A check with a bar of 5% should pass in about 5% of the samples. A small version
     python benchmarks/false_alarms.py --samples 200
 
 ``benchmarks/false_alarms_modal.py`` runs the full grid on many machines. With ``--blocks`` the
-script compares block lengths for the Reality Check and the SPA test instead.
+script compares block lengths for the Reality Check and the SPA test instead, and with
+``--studentize`` the two ways to divide the resampled means of the SPA test.
 """
 
 from __future__ import annotations
@@ -154,6 +155,26 @@ def count_blocks(
     return cell, hits
 
 
+def count_studentize(
+    job: tuple[tuple[str, int, int], range],
+) -> tuple[tuple[str, int, int], Counter[str]]:
+    """Count how often the SPA test passes without skill, and with skill in one of the trials.
+
+    The skilled trial has a mean of four standard errors: a t statistic of 4 on average.
+    """
+    cell, samples = job
+    hits: Counter[str] = Counter(samples=len(samples))
+    for sample in samples:
+        returns, _ = _returns(*cell, sample)
+        skilled = returns.copy()
+        skilled[:, 0] += 4.0 * VOLATILITY / np.sqrt(cell[1])
+        for kind in ("sample", "resample"):
+            options = {"n_boot": 1000, "seed": sample, "studentize": kind}
+            hits[f"{kind}, luck"] += spa(returns, **options).p_consistent < P_BAR
+            hits[f"{kind}, skill"] += spa(skilled, **options).p_consistent < P_BAR
+    return cell, hits
+
+
 def grid() -> list[tuple[str, int, int]]:
     """Return every combination of market, length and number of trials."""
     return list(itertools.product(MARKETS, N_OBS, N_TRIALS))
@@ -193,28 +214,38 @@ def collect(results: Iterable[tuple[tuple[str, int, int], Counter[str]]]) -> dic
     return {"overfit_audit": __version__, "rows": [summary(cell, totals[cell]) for cell in grid()]}
 
 
+def compare(results: Iterable[tuple[tuple[str, int, int], Counter[str]]]) -> dict[str, object]:
+    """Add up the batches of ``count_blocks`` or ``count_studentize``."""
+    totals: dict[tuple[str, int, int], Counter[str]] = {}
+    for cell, hits in results:
+        totals.setdefault(cell, Counter()).update(hits)
+    return {
+        f"{market}, {n_obs} x {n_trials}": {
+            name: n if name == "samples" else round(n / hits["samples"], 4)
+            for name, n in hits.items()
+        }
+        for (market, n_obs, n_trials), hits in totals.items()
+    }
+
+
+def block_jobs(samples: int, batch: int) -> list[tuple[tuple[str, int, int], range]]:
+    """Return the part of the grid on which block lengths are compared."""
+    cells = set(itertools.product(("independent", "momentum"), (60, 250), N_TRIALS))
+    return [job for job in jobs(samples, batch) if job[0] in cells]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--samples", type=int, default=200, help="per combination (default: 200)")
-    parser.add_argument("--blocks", action="store_true", help="compare block lengths instead")
+    study = parser.add_mutually_exclusive_group()
+    study.add_argument("--blocks", action="store_true", help="compare block lengths instead")
+    study.add_argument("--studentize", action="store_true", help="compare the two SPA versions")
     args = parser.parse_args()
     with ProcessPoolExecutor(os.cpu_count()) as pool:
         if args.blocks:
-            chosen = [
-                job
-                for job in jobs(args.samples, 20)
-                if job[0][0] in ("independent", "momentum") and job[0][1] in (60, 250)
-            ]
-            totals: dict[tuple[str, int, int], Counter[str]] = {}
-            for cell, hits in pool.map(count_blocks, chosen):
-                totals.setdefault(cell, Counter()).update(hits)
-            result = {
-                f"{market}, {n_obs} x {n_trials}": {
-                    name: n if name == "samples" else round(n / hits["samples"], 4)
-                    for name, n in hits.items()
-                }
-                for (market, n_obs, n_trials), hits in totals.items()
-            }
+            result = compare(pool.map(count_blocks, block_jobs(args.samples, 20)))
+        elif args.studentize:
+            result = compare(pool.map(count_studentize, jobs(args.samples, 20)))
         else:
             result = collect(pool.map(_job, jobs(args.samples, 20)))
     json.dump(result, sys.stdout, indent=1)

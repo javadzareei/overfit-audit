@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import math
 import warnings
-from collections.abc import Hashable
+from collections.abc import Hashable, Iterator
 from dataclasses import asdict, dataclass
-from typing import Any, TypeAlias
+from typing import Any, Literal, TypeAlias
 
 import numpy as np
 import pandas as pd
@@ -30,6 +30,7 @@ __all__ = [
 _Returns: TypeAlias = ArrayLike | pd.DataFrame | pd.Series
 _Benchmark: TypeAlias = ArrayLike | pd.Series
 _Seed: TypeAlias = int | np.random.Generator | None
+_Studentize: TypeAlias = Literal["sample", "resample"]
 
 
 def _json_label(label: Hashable) -> str | int | float | list[Any]:
@@ -261,6 +262,8 @@ def spa(
     n_boot: int = 2000,
     mean_block: float | None = None,
     seed: _Seed = None,
+    *,
+    studentize: _Studentize = "sample",
 ) -> SPAResult:
     """Test for superior predictive ability with Hansen's SPA test.
 
@@ -280,6 +283,11 @@ def spa(
         block lengths of the trial differentials and use at least one.
     seed : int or numpy.random.Generator, optional
         Seed or generator for drawing the samples.
+    studentize : {"sample", "resample"}, default "sample"
+        Which standard deviations divide the resampled means. "sample" uses
+        those of the original data. "resample" estimates them again in every
+        resample, which needs more time and holds the error rate much better
+        in short samples and wide searches; see Notes.
 
     Returns
     -------
@@ -291,7 +299,9 @@ def spa(
     -----
     The statistic is max(0, max(z)), where z is each trial's mean differential
     times sqrt(T) divided by its estimated long-run standard deviation. The
-    resampled statistic uses the same denominator. Its lower version retains
+    resampled statistic uses the same denominator, or with
+    ``studentize="resample"`` the one of its own resample, from the same
+    formula. Its lower version retains
     all negative sample means, its consistent version retains only means
     whose z is below -sqrt(2 log log T), and its upper version centers all
     trials at zero. P-values include ties with the observed statistic.
@@ -301,8 +311,10 @@ def spa(
     consistent p-values below 0.05 was 0.10 for 5 and 0.22 for 50 independent
     trials at T = 30, 0.08 and 0.11 at T = 60, and 0.06 and 0.07 at T = 250.
     With an autocorrelation of 0.2 it was 0.42 for 50 trials at T = 30 and
-    still 0.09 at T = 1,000 (docs/false-alarms.md). ``audit`` adds a warning
-    below ``overfit_audit.report.SMALL_SAMPLE_T`` periods.
+    still 0.09 at T = 1,000. ``studentize="resample"`` keeps it between 0.03
+    and 0.07 without autocorrelation and below 0.10 with it, for 30 to 250
+    periods (docs/false-alarms.md). ``audit`` adds a warning below
+    ``overfit_audit.report.SMALL_SAMPLE_T`` periods.
 
     References
     ----------
@@ -311,12 +323,14 @@ def spa(
     The stationary bootstrap, JASA 89(428), 1303-1313.
     """
     means, centered, length, names = _prepare(returns, benchmark, n_boot, mean_block)
-    observed, draws = _studentized(means, centered, n_boot, length, seed)
+    observed, draws, ratios = _studentized(means, centered, n_boot, length, seed, studentize)
     boundary = -math.sqrt(max(0.0, 2.0 * math.log(math.log(centered.shape[0]))))
     statistic = max(0.0, float(observed.max()))
-    p_lower = _spa_p_value(draws + np.minimum(observed, 0.0), statistic)
-    p_consistent = _spa_p_value(draws + np.where(observed < boundary, observed, 0.0), statistic)
-    p_upper = _spa_p_value(draws, statistic)
+    lower = np.minimum(observed, 0.0)
+    consistent = np.where(observed < boundary, observed, 0.0)
+    p_lower = _spa_p_value((draws + lower) * ratios, statistic)
+    p_consistent = _spa_p_value((draws + consistent) * ratios, statistic)
+    p_upper = _spa_p_value(draws * ratios, statistic)
     return SPAResult(statistic, p_lower, p_consistent, p_upper, int(n_boot), length, names)
 
 
@@ -327,6 +341,8 @@ def stepm(
     n_boot: int = 2000,
     mean_block: float | None = None,
     seed: _Seed = None,
+    *,
+    studentize: _Studentize = "sample",
 ) -> StepMResult:
     """Find trials that beat the benchmark with Romano and Wolf's StepM.
 
@@ -348,6 +364,11 @@ def stepm(
         block lengths of the trial differentials and use at least one.
     seed : int or numpy.random.Generator, optional
         Seed or generator for drawing the samples.
+    studentize : {"sample", "resample"}, default "sample"
+        Which standard deviations divide the resampled means. "sample" uses
+        those of the original data. "resample" estimates them again in every
+        resample, which needs more time and holds the error rate much better
+        in short samples and wide searches; see Notes.
 
     Returns
     -------
@@ -360,17 +381,20 @@ def stepm(
     Rank trials by z = sqrt(T) mean(d) / long-run standard deviation, with
     column order breaking ties. At each step compare z to the 1 - alpha
     quantile of the recentered bootstrap maximum over the remaining trials,
-    reusing the draws and their original-sample standard deviations. Reject
-    trials strictly above that critical value and repeat until no additional
-    rejection occurs. Adjusted p-values are the running maximum of
-    bootstrap tail probabilities in descending statistic order.
+    reusing the draws and their standard deviations, which come from the
+    original sample or, with ``studentize="resample"`` as in the paper's
+    studentized bootstrap, from each resample. Reject trials strictly above
+    that critical value and repeat until no additional rejection occurs.
+    Adjusted p-values are the running maximum of bootstrap tail probabilities
+    in descending statistic order.
 
     StepM is asymptotic and uses the same studentized bootstrap as SPA. In
     simulated searches without skill it made a discovery about as often as the
     consistent SPA p-value was below 0.05: in 21% of the searches with 50
     independent trials at T = 30, in 10% at T = 60 and in 6% at T = 250, and
-    more often with autocorrelated returns (docs/false-alarms.md). ``audit``
-    adds a warning below ``overfit_audit.report.SMALL_SAMPLE_T`` periods.
+    more often with autocorrelated returns. ``studentize="resample"`` brings
+    these rates close to 5% (docs/false-alarms.md). ``audit`` adds a warning
+    below ``overfit_audit.report.SMALL_SAMPLE_T`` periods.
 
     References
     ----------
@@ -388,7 +412,8 @@ def stepm(
             UserWarning,
             stacklevel=2,
         )
-    observed, draws = _studentized(means, centered, n_boot, length, seed)
+    observed, draws, ratios = _studentized(means, centered, n_boot, length, seed, studentize)
+    draws = draws * ratios
     order = np.argsort(-observed, kind="stable")
     ordered_observed = observed[order]
     suffix_maxima = np.maximum.accumulate(draws[:, order[::-1]], axis=1)[:, ::-1]
@@ -510,19 +535,45 @@ def _prepare(
 def _bootstrap_means(
     centered: np.ndarray, n_boot: int, mean_block: float, seed: _Seed
 ) -> np.ndarray:
-    n_obs, n_trials = centered.shape
-    means = np.empty((n_boot, n_trials))
-    batch_size = max(1, 1_000_000 // centered.size)
-    batches = _index_batches(n_obs, n_boot, mean_block, as_rng(seed), batch_size)
-    for batch, indices in enumerate(batches):
-        start = batch * batch_size
-        means[start : start + len(indices)] = centered[indices].mean(axis=1)
+    means = np.empty((n_boot, centered.shape[1]))
+    for rows, resamples in _resamples(centered, n_boot, mean_block, seed):
+        means[rows] = resamples.mean(axis=1)
     return means
 
 
+def _resamples(
+    centered: np.ndarray, n_boot: int, mean_block: float, seed: _Seed
+) -> Iterator[tuple[slice, np.ndarray]]:
+    batch_size = max(1, 1_000_000 // centered.size)
+    batches = _index_batches(centered.shape[0], n_boot, mean_block, as_rng(seed), batch_size)
+    for batch, indices in enumerate(batches):
+        start = batch * batch_size
+        yield slice(start, start + len(indices)), centered[indices]
+
+
+def _long_run_variance(values: np.ndarray, weights: np.ndarray) -> np.ndarray:
+    """Weighted sum of circular autocovariances over the second-to-last axis (periods)."""
+    n_obs = values.shape[-2]
+    power = np.abs(np.fft.rfft(values, axis=-2)) ** 2
+    # The autocovariances and the weights are symmetric around the circle, so their sum of
+    # products is a sum over frequencies. Frequency zero holds the mean and is left out.
+    kernel = np.fft.rfft(np.r_[1.0, weights + weights[::-1]]).real
+    kernel[1 : (n_obs + 1) // 2] *= 2.0
+    kernel[0] = 0.0
+    return np.einsum("...fk,f->...k", power, kernel) / n_obs**2
+
+
 def _studentized(
-    means: np.ndarray, centered: np.ndarray, n_boot: int, mean_block: float, seed: _Seed
-) -> tuple[np.ndarray, np.ndarray]:
+    means: np.ndarray,
+    centered: np.ndarray,
+    n_boot: int,
+    mean_block: float,
+    seed: _Seed,
+    studentize: _Studentize,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray | float]:
+    """Observed statistics, resampled statistics, and the factor that studentizes these again."""
+    if studentize not in ("sample", "resample"):
+        raise ValueError(f'studentize must be "sample" or "resample", got {studentize!r}')
     n_obs = centered.shape[0]
     scales = np.max(np.abs(centered), axis=0)
     standardized = centered / scales
@@ -538,8 +589,16 @@ def _studentized(
         observed = (means / scales) * multiplier
     if not np.all(np.isfinite(observed)):
         raise ValueError("Studentized trial statistics must be finite. Rescale returns")
-    draws = _bootstrap_means(standardized, n_boot, mean_block, seed) * multiplier
-    return observed, draws
+    if studentize == "sample":
+        draws = _bootstrap_means(standardized, n_boot, mean_block, seed) * multiplier
+        return observed, draws, 1.0
+    draws = np.empty((n_boot, means.size))
+    again = np.empty((n_boot, means.size))
+    for rows, resamples in _resamples(standardized, n_boot, mean_block, seed):
+        draws[rows] = resamples.mean(axis=1) * multiplier
+        again[rows] = _long_run_variance(resamples, weights)
+    # A resample can miss every period in which a trial moved. The floor keeps the ratio finite.
+    return observed, draws, np.sqrt(variance / np.maximum(again, 1e-12 * variance))
 
 
 def _spa_p_value(draws: np.ndarray, statistic: float) -> float:

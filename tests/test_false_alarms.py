@@ -29,8 +29,9 @@ def test_the_study_still_runs_and_its_batches_add_up() -> None:
         halves = [study.count(market, 30, 5, half, n_boot=50) for half in (range(2), range(2, 4))]
         assert whole["samples"] == 4
         assert halves[0] + halves[1] == +whole
-    _, hits = study.count_blocks((("momentum", 30, 5), range(1)))
-    assert hits["samples"] == 1
+    for compared in (study.count_blocks, study.count_studentize):
+        rates = study.compare([compared((("momentum", 30, 5), range(1)))])["momentum, 30 x 5"]
+        assert rates["samples"] == 1 and len(rates) > 4
 
 
 def test_the_page_shows_the_measured_rates() -> None:
@@ -55,3 +56,18 @@ def test_the_page_shows_the_measured_rates() -> None:
     assert max(row["all"][2] for row in rows) < 0.08, "the page says fewer than 8 of 100"
     others = [row["all"][2] for row in rows if row["market"] != "similar_momentum"]
     assert max(others) < 0.05, "the page says that five markets stay below 5 %"
+
+
+def test_the_page_shows_the_rates_with_every_resample_studentized() -> None:
+    rates = json.loads(
+        (ROOT / "benchmarks/false_alarms_studentize.json").read_text(encoding="utf-8")
+    )
+    page = (ROOT / "docs/false-alarms.md").read_text(encoding="utf-8")
+    section = page.split("## Studentize every resample", 1)[1].split("\n## ", 1)[0]
+    expected = [
+        f"{100 * rates[f'{market}, {n_obs} x {n_trials}']['resample, luck']:.1f}"
+        for market in ("independent", "similar", "fat_tails", "volatile_phases", "momentum")
+        for n_trials in (5, 50)
+        for n_obs in (30, 60, 120, 250)
+    ]
+    assert re.findall(r"(\d+\.\d) %(?= \|)", section) == expected

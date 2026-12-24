@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import warnings
 from collections.abc import Callable
 from dataclasses import FrozenInstanceError
@@ -189,7 +190,7 @@ def test_stepm_critical_values_follow_step_order(monkeypatch: pytest.MonkeyPatch
     )
     observed = np.array([6.0, 4.0, 1.0])
     draws = np.tile([5.0, 3.0, 2.0], (4, 1))
-    monkeypatch.setattr(bootstrap_mod, "_studentized", lambda *_args: (observed, draws))
+    monkeypatch.setattr(bootstrap_mod, "_studentized", lambda *_args: (observed, draws, 1.0))
 
     result = stepm(returns, alpha=0.25, n_boot=4, mean_block=1.0)
 
@@ -320,3 +321,97 @@ def test_spa_long_run_variance_equals_hansens_non_circular_form() -> None:
     result = spa(differential, n_boot=20, mean_block=mean_block, seed=0)
     expected = np.sqrt(n_obs) * differential.mean() / np.sqrt(variance)
     assert result.statistic == pytest.approx(expected)
+
+
+def _draws_studentized_again(x: np.ndarray, n_boot: int, mean_block: float, seed: int) -> tuple:
+    """Repeat the resampling with the formulas written out, one lag and one draw at a time."""
+    n_obs = len(x)
+
+    def deviation(sample: np.ndarray) -> np.ndarray:
+        centered = sample - sample.mean(axis=0)
+        total = np.mean(centered**2, axis=0)
+        for h in range(1, n_obs):
+            weight = (1 - h / n_obs) * (1 - 1 / mean_block) ** h
+            total = total + 2 * weight * np.mean(centered * np.roll(centered, -h, axis=0), axis=0)
+        return np.sqrt(total)
+
+    statistics = math.sqrt(n_obs) * x.mean(axis=0) / deviation(x)
+    draws = [
+        (math.sqrt(n_obs) * (x[rows].mean(axis=0) - x.mean(axis=0)), deviation(x[rows]))
+        for rows in stationary_bootstrap_indices(n_obs, n_boot, mean_block, seed)
+    ]
+    return statistics, deviation(x), draws
+
+
+@pytest.mark.parametrize("n_obs", [24, 25])
+@pytest.mark.parametrize("mean_block", [1.0, 3.5])
+def test_studentize_resample_matches_the_written_out_formulas(
+    n_obs: int, mean_block: float
+) -> None:
+    x = np.random.default_rng(2).normal(size=(n_obs, 4)) * [1.0, 1e-3, 50.0, 1.0]
+    x[:, 3] -= 2.0  # poor enough to keep its mean in the consistent version
+    options = {"n_boot": 60, "mean_block": mean_block, "seed": 5}
+    result = spa(x, studentize="resample", **options)
+    statistics, _, draws = _draws_studentized_again(x, 60, mean_block, 5)
+    statistic = max(0.0, statistics.max())
+    assert result.statistic == pytest.approx(statistic)
+
+    shift = np.sqrt(n_obs) * x.mean(axis=0)
+    poor = statistics < -math.sqrt(2 * math.log(math.log(n_obs)))
+    assert poor[3]
+    for kept, p_value in (
+        (np.minimum(shift, 0.0), result.p_lower),
+        (np.where(poor, shift, 0.0), result.p_consistent),
+        (np.zeros(4), result.p_upper),
+    ):
+        maxima = [max(0.0, ((mean + kept) / again).max()) for mean, again in draws]
+        assert p_value == np.mean(np.array(maxima) >= statistic)
+
+    with pytest.warns(UserWarning, match="n_boot"):
+        found = stepm(x, studentize="resample", **options)
+    best = int(np.argmax(statistics))
+    maxima = [(mean / again).max() for mean, again in draws]
+    assert found.adjusted_p_values[best] == np.mean(np.array(maxima) >= statistics[best])
+
+
+def test_studentize_resample_holds_the_level_in_short_wide_searches() -> None:
+    def rejections(studentize: str) -> int:
+        return sum(
+            spa(
+                np.random.default_rng([4, sample]).normal(size=(30, 50)),
+                n_boot=200,
+                seed=sample,
+                studentize=studentize,  # type: ignore[arg-type]
+            ).p_consistent
+            < 0.05
+            for sample in range(120)
+        )
+
+    assert rejections("sample") >= 18  # 22 % in docs/false-alarms.md, 5 % would be 6
+    assert rejections("resample") <= 12
+
+
+def test_studentize_resample_keeps_finding_an_edge_and_the_same_statistics() -> None:
+    x = np.random.default_rng(1).normal(size=(250, 20))
+    x[:, 7] += 0.4
+    first, again = (spa(x, seed=3, studentize=kind) for kind in ("sample", "resample"))
+    assert again.statistic == first.statistic
+    assert again.p_consistent < 0.01
+    found = stepm(x, seed=3, studentize="resample")
+    assert found.superior_trials == ["trial_7"]
+    assert found.statistics == stepm(x, seed=3).statistics
+
+
+def test_studentize_resample_with_a_trial_that_hardly_ever_trades() -> None:
+    x = np.random.default_rng(6).normal(size=(40, 3))
+    x[:, 2] = 0.0
+    x[11, 2] = 1.0  # about a third of the resamples miss this period
+    result = spa(x, n_boot=300, seed=0, studentize="resample")
+    assert all(0.0 <= p <= 1.0 for p in (result.p_lower, result.p_consistent, result.p_upper))
+    assert np.all(np.isfinite(stepm(x, n_boot=1000, seed=0, studentize="resample").critical_values))
+
+
+@pytest.mark.parametrize("test", [spa, stepm])
+def test_studentize_rejects_other_names(test: BootstrapTest) -> None:
+    with pytest.raises(ValueError, match="studentize must be"):
+        test(np.random.default_rng(0).normal(size=(30, 2)), studentize="both")
