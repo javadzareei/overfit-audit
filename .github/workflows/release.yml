@@ -22,6 +22,12 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      # Records each step's outbound network calls (audit mode blocks nothing), so an unexpected
+      # endpoint during a release shows. The free tier sends these events, job metadata and runner
+      # details to StepSecurity for its insights page; audit mode cannot turn that off.
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
@@ -59,6 +65,12 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      # Records each step's outbound network calls (audit mode blocks nothing), so an unexpected
+      # endpoint during a release shows. The free tier sends these events, job metadata and runner
+      # details to StepSecurity for its insights page; audit mode cannot turn that off.
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false

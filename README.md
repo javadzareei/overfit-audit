@@ -7,6 +7,10 @@
 
 **You tried 200 strategies and kept the best one. How much of its Sharpe ratio is luck?**
 
+![Terminal recording: overfit-audit makes 40 skill-less trading rules, audits the best one and answers RESULT: this could be luck](https://raw.githubusercontent.com/javadzareei/overfit-audit/main/docs/demo/quickstart.gif)
+
+<sub>A real run of the offline quick start on the repository's synthetic example data. To redraw it after a change, run `vhs docs/demo/quickstart.tape` from the repository root ([VHS](https://github.com/charmbracelet/vhs)).</sub>
+
 `overfit-audit` answers that with the standard statistics from the backtest-overfitting literature
 (deflated Sharpe ratio, probability of backtest overfitting, White's Reality Check, Hansen's SPA,
 Romano-Wolf StepM), plus checks for look-ahead leaks and purged walk-forward splits. It needs only
