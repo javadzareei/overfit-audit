@@ -3,14 +3,15 @@
 A check with a bar of 5 % should be fooled by pure luck in about 5 of 100 searches. Theory promises that for long
 histories. This page shows what `audit()` really does with short and long ones.
 
-Each cell below is the result of 4,000 simulated searches, 200,000 in total, with overfit-audit 0.7.0. No variant has
+Each cell below is the result of 4,000 simulated searches, 240,000 in total, with overfit-audit 0.7.0. No variant has
 any skill: its true mean return is zero. So everything that passes is a false alarm. A rate near 5 % is known to about
 0.7 percentage points, one near 30 % to about 1.5 (95 % intervals).
 
-The simulated returns are of five kinds: independent normal returns; variants of one idea, where every pair has a
-correlation of 0.8; fat tails (Student t with 5 degrees of freedom); calm and wild phases (GARCH); and returns that
-repeat a fifth of the one before (autocorrelation 0.2), as with positions held over several periods or stale prices.
-`T` is the number of periods.
+The simulated returns are of six kinds: independent normal returns; variants of one idea, where every pair has a
+correlation of 0.8; fat tails (Student t with 5 degrees of freedom); calm and wild phases (GARCH); returns that repeat
+a fifth of the one before (autocorrelation 0.2), as with positions held over several periods or stale prices; and
+variants of one idea that are both similar and autocorrelated. `T` is the number of periods. The bootstrap tests drew
+1,000 resamples; `audit()` draws 2,000 unless you say otherwise.
 
 ## All checks together
 
@@ -29,9 +30,19 @@ below 0.05, and a PBO below 0.50 where `T` is long enough for one (from 64 perio
 | | 50 | 0.2 % | 0.3 % | 0.2 % | 0.1 % | 0.1 % |
 | Autocorrelation 0.2 | 5 | 0.8 % | 0.7 % | 0.5 % | 0.4 % | 0.6 % |
 | | 50 | 0.7 % | 0.6 % | 0.5 % | 0.4 % | 0.4 % |
+| Similar, autocorrelated | 5 | 7.0 % | 6.9 % | 2.9 % | 2.8 % | 2.9 % |
+| | 50 | 6.7 % | 6.7 % | 4.5 % | 4.3 % | 3.3 % |
 
-It stayed below 5 % in every case, and so did the DSR alone (at most 4.3 %). When the variants have little in common, the
-DSR is much stricter than its bar says. This study does not measure the other side: how often real skill is missed.
+Luck passed in fewer than 8 of 100 searches in every case. In five of the six markets it stayed below 5 %.
+
+**The hard case is one idea in several similar variants whose returns are autocorrelated**, for example because
+positions are held for some periods. There luck passed in about 7 of 100 searches with 30 and 60 periods. The DSR alone
+lets through 6 to 8 of 100 in that market at every length, and at most 4.3 in the others. It does not correct for
+autocorrelation, and with similar variants it finds little search to discount. From 120 periods on, the PBO keeps the
+total below 5 %.
+
+When the variants have little in common, the DSR is much stricter than its bar says. This study does not measure the
+other side: how often real skill is missed.
 
 ## SPA and StepM
 
@@ -49,6 +60,8 @@ The SPA test (the consistent p-value) at 5 %. StepM uses the same statistic and 
 | | 50 | 22.1 % | 10.9 % | 7.2 % | 6.1 % | 5.3 % |
 | Autocorrelation 0.2 | 5 | 17.1 % | 15.2 % | 12.3 % | 8.6 % | 7.3 % |
 | | 50 | 42.0 % | 27.4 % | 18.3 % | 13.8 % | 9.3 % |
+| Similar, autocorrelated | 5 | 12.8 % | 10.1 % | 8.9 % | 6.9 % | 6.2 % |
+| | 50 | 16.7 % | 12.8 % | 9.8 % | 8.4 % | 5.8 % |
 
 **On its own, a small SPA p-value or a StepM discovery is weak evidence** when the history is short, the search is wide
 or the returns are autocorrelated. With independent returns, 50 variants need about 250 periods before the rate comes
@@ -68,6 +81,8 @@ near 5 %. With autocorrelated returns 1,000 periods are not enough.
 | | 50 | 6.2 % | 5.7 % | 5.1 % | 4.8 % | 4.9 % |
 | Autocorrelation 0.2 | 5 | 11.8 % | 11.1 % | 10.5 % | 7.8 % | 6.5 % |
 | | 50 | 12.4 % | 12.2 % | 11.0 % | 8.5 % | 7.3 % |
+| Similar, autocorrelated | 5 | 10.8 % | 9.7 % | 8.3 % | 6.8 % | 6.4 % |
+| | 50 | 11.8 % | 10.3 % | 8.8 % | 7.5 % | 5.5 % |
 
 White's Reality Check keeps its promise better in short histories, because it does not divide by an estimated standard
 deviation. It is too generous with autocorrelated returns as well.
@@ -97,7 +112,7 @@ unless the history holds many blocks of the length you want.
 
 - The probabilistic Sharpe ratio ignores the search. The best of 5 variants without skill passed 0.95 in 11 to 39 of 100
   searches, the best of 50 in 23 to 99.
-- PBO below 0.50 is no proof either. Without skill it happened in 33 to 56 of 100 searches, as one would expect from a
+- PBO below 0.50 is no proof either. Without skill it happened in 33 to 58 of 100 searches, as one would expect from a
   measure that is centred near one half. A high PBO is a warning; a PBO just below one half says little.
 
 ## Repeat it
@@ -110,5 +125,5 @@ python benchmarks/false_alarms.py --samples 200            # some minutes on one
 python benchmarks/false_alarms.py --samples 200 --blocks   # the comparison of block lengths
 ```
 
-All 4,000 samples took about 10 hours of processor time, spread over 40 rented machines with
-[benchmarks/false_alarms_modal.py](../benchmarks/false_alarms_modal.py).
+All 4,000 samples took about 12 hours of processor time. Most of them ran on 40 rented machines with
+[benchmarks/false_alarms_modal.py](../benchmarks/false_alarms_modal.py), the last market on ordinary computers.

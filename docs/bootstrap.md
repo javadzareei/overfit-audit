@@ -191,8 +191,9 @@ Below 30 periods it gets worse: with 10 periods and three trials the share was 0
 for the Reality Check and 0.20 for SPA (300 data sets). The functions do not refuse
 short samples and do not adjust their p-values; `audit` adds a warning to its report
 when `T < overfit_audit.report.SMALL_SAMPLE_T` (30). Its overall answer also needs the
-deflated Sharpe ratio, and with that luck passed in fewer than 5 of 100 searches in
-every case we measured, from 30 periods on.
+deflated Sharpe ratio, and with that luck passed in fewer than 5 of 100 searches from
+30 periods on, except for similar trials with autocorrelated returns: there it was
+about 7 of 100 with 30 and 60 periods.
 
 ## References
 

@@ -234,8 +234,8 @@ def reality_check(
 
     The test is asymptotic. In 4,000 simulated searches without skill per case
     the share of p-values below 0.05 was between 0.03 and 0.07 for 30 to 1,000
-    periods without autocorrelation. With an autocorrelation of 0.2 it was 0.12
-    at T = 30 and 0.07 at T = 1,000 (docs/false-alarms.md). ``audit`` adds a
+    periods without autocorrelation. With an autocorrelation of 0.2 it was up to
+    0.12 at T = 30 and up to 0.07 at T = 1,000 (docs/false-alarms.md). ``audit`` adds a
     warning below ``overfit_audit.report.SMALL_SAMPLE_T`` periods.
 
     References

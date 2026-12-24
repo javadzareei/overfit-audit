@@ -52,4 +52,6 @@ def test_the_page_shows_the_measured_rates() -> None:
             if row["market"] == market and row["n_trials"] == n_trials
         ]
         assert shown == expected
-    assert max(row["all"][2] for row in rows) < 0.05, "the page says that it stays below 5 %"
+    assert max(row["all"][2] for row in rows) < 0.08, "the page says fewer than 8 of 100"
+    others = [row["all"][2] for row in rows if row["market"] != "similar_momentum"]
+    assert max(others) < 0.05, "the page says that five markets stay below 5 %"

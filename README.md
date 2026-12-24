@@ -274,10 +274,12 @@ Try the [offline Freqtrade example](https://github.com/javadzareei/overfit-audit
   present; `p_lower` and `p_upper` bound it.
 - **StepM survivors**: Trials that remain significant at familywise error rate
   `alpha` (default 0.05) under Romano-Wolf stepwise multiple testing.
-- **How often luck passes**: In 200,000 simulated searches without any skill, luck
-  passed the DSR, SPA and PBO bars together in fewer than 5 of 100 searches, in every
-  kind of market we tried. A small SPA p-value or a StepM survivor alone is weak
-  evidence with a short history or autocorrelated returns. All rates:
+- **How often luck passes**: In 240,000 simulated searches without any skill, luck
+  passed the DSR, SPA and PBO bars together in fewer than 8 of 100 searches in each of
+  the six kinds of market we tried, and in fewer than 5 of 100 in five of them. The hard
+  case is one idea in several similar variants with autocorrelated returns. A small SPA
+  p-value or a StepM survivor alone is weak evidence with a short history or
+  autocorrelated returns. All rates:
   [docs/false-alarms.md](https://github.com/javadzareei/overfit-audit/blob/main/docs/false-alarms.md).
 - **Look-ahead & null calibration**: Passing statistical tests does not catch
   look-ahead leakage. Run `lookahead.check_truncation`,

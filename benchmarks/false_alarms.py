@@ -88,8 +88,16 @@ def momentum(rng: np.random.Generator, n_obs: int, n_trials: int) -> np.ndarray:
     return _recursion(rng, n_obs, n_trials, step)
 
 
+def similar_momentum(rng: np.random.Generator, n_obs: int, n_trials: int) -> np.ndarray:
+    """Variants of one idea whose returns also repeat a fifth of the one before."""
+    common = momentum(rng, n_obs, 1)
+    return np.sqrt(0.8) * common + np.sqrt(0.2) * momentum(rng, n_obs, n_trials)
+
+
+# The position of a market is part of its seeds, so a new one goes to the end.
 MARKETS: dict[str, _Market] = {
-    f.__name__: f for f in (independent, similar, fat_tails, volatile_phases, momentum)
+    f.__name__: f
+    for f in (independent, similar, fat_tails, volatile_phases, momentum, similar_momentum)
 }
 
 

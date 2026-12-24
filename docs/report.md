@@ -141,8 +141,9 @@ same result.
   30), `audit()` adds a sentence to the notes saying these p-values are
   unreliable and sets `small_sample_warning` (also in `to_dict()`). It does not
   refuse the input or change any p-value. From 30 periods on, luck passed the
-  DSR, SPA and PBO together in fewer than 5 of 100 searches in every case we
-  measured.
+  DSR, SPA and PBO together in fewer than 8 of 100 searches in every case we
+  measured. The highest rates came from similar trials with autocorrelated
+  returns.
 - **Units**: Sharpe ratios are per period. Supply excess returns if a nonzero
   risk-free rate matters for Sharpe, PSR, and DSR.
 
