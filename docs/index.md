@@ -19,6 +19,8 @@ quick start.
 
 - [Audit a CSV file from the command line](command-line.md): from installing the package to an answer about
   your own backtest, without writing Python.
+- [Audit a CSV file in the browser](https://javadzareei.github.io/overfit-audit/try/): the same answer without
+  installing anything. The file stays on your computer.
 - [Whole-search overfitting audit](report.md): `audit()` runs the main checks in one call, in a notebook or in CI.
 - [Conventions](conventions.md): the conventions behind each statistic, with small reproducible examples.
 

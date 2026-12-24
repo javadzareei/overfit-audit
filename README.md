@@ -21,7 +21,8 @@ pip install overfit-audit
 ```
 
 Nothing to install: **[audit your own CSV file in the browser](https://javadzareei.github.io/overfit-audit/try/)**. The
-calculation runs on your computer, and the file is not uploaded.
+calculation runs on your computer, and the file is not uploaded. Every module has a page on the
+**[documentation site](https://javadzareei.github.io/overfit-audit/)**.
 
 ### 30-second example
 
