@@ -29,11 +29,11 @@ applies without a tie. To apply the strict convention by hand, count only
 negative logits with `logits < 0` instead of `logits <= 0`.
 
 Implementation: `cscv()` in
-[src/overfit_audit/pbo.py](../src/overfit_audit/pbo.py) computes the
+[src/overfit_audit/pbo.py](https://github.com/javadzareei/overfit-audit/blob/main/src/overfit_audit/pbo.py) computes the
 average-rank `rank` and the `logits`; the `pbo=` line in its return applies
 `logits <= 0`. The tie behaviour is pinned by
 `test_cscv_oos_ties_use_average_rank` and `test_cscv_all_metric_scores_tied`
-in [tests/test_pbo.py](../tests/test_pbo.py).
+in [tests/test_pbo.py](https://github.com/javadzareei/overfit-audit/blob/main/tests/test_pbo.py).
 
 ### Reproducible example
 

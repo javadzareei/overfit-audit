@@ -1,0 +1,174 @@
+{
+ "20": {
+  "explain": "RESULT: too little data to judge.\n20 rows are too few for these tests: they call luck a success far more often than they\nshould. The numbers below are shown for completeness.\n\nCheck                                                Result      Usual bar     Met?\nBetter than the best of 3 lucky ones? (DSR)          0.26        0.95 or more  no\nBeats the benchmark after counting every try? (SPA)  p = 0.6110  below 0.05    no\nVariants that pass on their own (StepM)              0 of 3\n\nWhat the results mean\n- DSR (deflated Sharpe ratio), the main check. It weighs the distance to the hurdle\n  against the length of the data and its extreme rows; 0.50 is level with the hurdle.\n  Here it is 0.26. Had 'v2' been your only try, it would be 0.65: the difference is the\n  price of the search.\n- PBO (probability of backtest overfitting) needs more rows than the 20 here for its\n  number of blocks, so it was skipped. Fewer blocks need fewer rows: 4 for each block.\n- SPA (Hansen's test). If none of the variants were better than the benchmark (a return\n  of 0 unless you set another), a result at least this good would still come up in 61%\n  of cases.\n- StepM (Romano-Wolf). Tests every variant on its own and still keeps the chance of even\n  one false pass at 5%. None passed.\n\nWhat this does not tell you\n- It does not predict or guarantee future results. Meeting every bar means that luck in\n  the search is an unlikely explanation, not that the strategy will make money.\n- Missing a bar does not prove that a strategy is worthless. The data may be too short\n  to tell.\n- It only counts the tries you tell it about. Ideas you dropped along the way count too.\n- It cannot see look-ahead, missing costs or bad data in the backtest.",
+  "markdown": "| Check | Value | Details |\n| --- | --- | --- |\n| Selected trial | v2 | T = 20, observed N = 3, total n_trials = 3 |\n| Per-period Sharpe | 0.0940 | Selected trial mean / sd (ddof=1) |\n| PSR(0) | 0.6582 | Prob. true per-period Sharpe > 0 |\n| DSR (n_trials=3) | 0.2652 | Primary; SR_0 = 0.2387 |\n| DSR (effective N=2.42) | 0.3268 | Secondary (optimistic when N is not much smaller than T); SR_0 = 0.1975 |\n| PBO (CSCV) | skipped | PBO skipped: need at least 64 periods for 16 blocks (got 20). |\n| Reality Check p-value | 0.7650 | stat = 0.0045, n_boot = 1000, mean_block = 1.29 |\n| SPA p-values (lower / consistent / upper) | 0.6110 / 0.6110 / 0.7620 | stat = 0.4136 |\n| StepM survivors | 0 | alpha = 0.05; none |\n| Best periods holding the whole profit | 2 of 20 | Normal returns with the same mean and sd on 20 active periods: 1; without the best 1 the total return is 0.0035 instead of 0.0199 |\n\n- DSR 0.27 < 0.95: the selected Sharpe ratio (0.0940) is not distinguishable from the best of 3 no-skill trials (SR_0 = 0.2387).\n- Effective-N DSR (0.33 at N_eff = 2.42) is optimistic when N (3) is not much smaller than T (20); treat the raw n_trials (3) DSR as the primary figure.\n- PBO skipped: need at least 64 periods for 16 blocks (got 20).\n- Reality Check (p = 0.765) and consistent SPA (p = 0.611) do not reject the no-outperformance null at the 5% level.\n- StepM (alpha = 0.05) identified no trials beating the benchmark.\n- Take away the best 2 of 20 periods and the selected trial has no profit left; for normally distributed returns with the same mean and standard deviation it takes 1.\n- With only 20 periods (fewer than 30), the Reality Check, SPA and StepM p-values are unreliable: these tests reject a true null far more often than the nominal level at this length.",
+  "notes": [
+   "DSR 0.27 < 0.95: the selected Sharpe ratio (0.0940) is not distinguishable from the best of 3 no-skill trials (SR_0 = 0.2387).",
+   "Effective-N DSR (0.33 at N_eff = 2.42) is optimistic when N (3) is not much smaller than T (20); treat the raw n_trials (3) DSR as the primary figure.",
+   "PBO skipped: need at least 64 periods for 16 blocks (got 20).",
+   "Reality Check (p = 0.765) and consistent SPA (p = 0.611) do not reject the no-outperformance null at the 5% level.",
+   "StepM (alpha = 0.05) identified no trials beating the benchmark.",
+   "Take away the best 2 of 20 periods and the selected trial has no profit left; for normally distributed returns with the same mean and standard deviation it takes 1.",
+   "With only 20 periods (fewer than 30), the Reality Check, SPA and StepM p-values are unreliable: these tests reject a true null far more often than the nominal level at this length."
+  ],
+  "spa": {
+   "mean_block": 1.2896929887900885,
+   "n_boot": 1000,
+   "p_consistent": 0.611,
+   "p_lower": 0.611,
+   "p_upper": 0.762,
+   "statistic": 0.41363455841590385,
+   "trial_names": [
+    "v0",
+    "v1",
+    "v2"
+   ]
+  },
+  "stepm": {
+   "adjusted_p_values": [
+    0.767,
+    0.976,
+    0.762
+   ],
+   "alpha": 0.05,
+   "critical_values": [
+    2.1023492356188096
+   ],
+   "mean_block": 1.2896929887900885,
+   "n_boot": 1000,
+   "statistics": [
+    0.13201050085023625,
+    -2.035659744340582,
+    0.41363455841590385
+   ],
+   "superior_trials": [],
+   "trial_names": [
+    "v0",
+    "v1",
+    "v2"
+   ]
+  }
+ },
+ "200": {
+  "explain": "RESULT: luck in the search is an unlikely explanation.\nThe best of 5 strategies without any skill would be expected to reach a Sharpe ratio of\nabout 0.1154 per row. 'v0' reached 0.2320 per row, which is clearly above it. This is\nnot proof that the strategy will make money; see the limits below.\n\nCheck                                                Result      Usual bar     Met?\nBetter than the best of 5 lucky ones? (DSR)          0.95        0.95 or more  yes\nWinner ends in the lower half on other data (PBO)    7.4%        below 50%     yes\nBeats the benchmark after counting every try? (SPA)  p = 0.0020  below 0.05    yes\nVariants that pass on their own (StepM)              1 of 5\n\nWhat the results mean\n- DSR (deflated Sharpe ratio), the main check. It weighs the distance to the hurdle\n  against the length of the data and its extreme rows; 0.50 is level with the hurdle.\n  Here it is 0.95. Had 'v0' been your only try, it would be 0.99: the difference is the\n  price of the search.\n- PBO (probability of backtest overfitting). The rows were split into two halves in\n  12870 ways. The winner of one half ended in the lower half of the ranking on the other\n  in 7% of them. When the ranking is pure luck, that is about 50%.\n- SPA (Hansen's test). If none of the variants were better than the benchmark (a return\n  of 0 unless you set another), a result at least this good would still come up in less\n  than 1% of cases.\n- StepM (Romano-Wolf). Tests every variant on its own and still keeps the chance of even\n  one false pass at 5%. Passed: 'v0'.\n\nWhat this does not tell you\n- It does not predict or guarantee future results. Meeting every bar means that luck in\n  the search is an unlikely explanation, not that the strategy will make money.\n- Missing a bar does not prove that a strategy is worthless. The data may be too short\n  to tell.\n- It only counts the tries you tell it about. Ideas you dropped along the way count too.\n- It cannot see look-ahead, missing costs or bad data in the backtest.",
+  "markdown": "| Check | Value | Details |\n| --- | --- | --- |\n| Selected trial | v0 | T = 200, observed N = 5, total n_trials = 5 |\n| Per-period Sharpe | 0.2320 | Selected trial mean / sd (ddof=1) |\n| PSR(0) | 0.9995 | Prob. true per-period Sharpe > 0 |\n| DSR (n_trials=5) | 0.9501 | Primary; SR_0 = 0.1154 |\n| DSR (effective N=5.00) | 0.9501 | Secondary (optimistic when N is not much smaller than T); SR_0 = 0.1154 |\n| PBO (CSCV) | 0.0736 | 16 blocks, 12870 splits, prob. OOS loss = 0.0589, oldest rows dropped = 8 |\n| Reality Check p-value | 0.0020 | stat = 0.0331, n_boot = 1000, mean_block = 1.15 |\n| SPA p-values (lower / consistent / upper) | 0.0020 / 0.0020 / 0.0020 | stat = 3.2941 |\n| StepM survivors | 1 | alpha = 0.05; v0 |\n| Best periods holding the whole profit | 25 of 200 | Normal returns with the same mean and sd on 200 active periods: 25; without the best 2 the total return is 0.4137 instead of 0.4682 |\n\n- DSR 0.95 >= 0.95: the selected Sharpe ratio (0.2320) exceeds the expected best of 5 no-skill trials (SR_0 = 0.1154).\n- PBO 0.07 < 0.20: the in-sample winner ranked above the out-of-sample median in 93% of CSCV splits (prob. OOS loss = 0.06).\n- Reality Check (p = 0.002) and consistent SPA (p = 0.002) both reject the no-outperformance null at the 5% level.\n- StepM (alpha = 0.05) identified 1 trial(s) beating the benchmark: v0.\n- Take away the best 25 of 200 periods and the selected trial has no profit left; for normally distributed returns with the same mean and standard deviation it takes 25.",
+  "notes": [
+   "DSR 0.95 >= 0.95: the selected Sharpe ratio (0.2320) exceeds the expected best of 5 no-skill trials (SR_0 = 0.1154).",
+   "PBO 0.07 < 0.20: the in-sample winner ranked above the out-of-sample median in 93% of CSCV splits (prob. OOS loss = 0.06).",
+   "Reality Check (p = 0.002) and consistent SPA (p = 0.002) both reject the no-outperformance null at the 5% level.",
+   "StepM (alpha = 0.05) identified 1 trial(s) beating the benchmark: v0.",
+   "Take away the best 25 of 200 periods and the selected trial has no profit left; for normally distributed returns with the same mean and standard deviation it takes 25."
+  ],
+  "spa": {
+   "mean_block": 1.1509782518120482,
+   "n_boot": 1000,
+   "p_consistent": 0.002,
+   "p_lower": 0.002,
+   "p_upper": 0.002,
+   "statistic": 3.294142073255244,
+   "trial_names": [
+    "v0",
+    "v1",
+    "v2",
+    "v3",
+    "v4"
+   ]
+  },
+  "stepm": {
+   "adjusted_p_values": [
+    0.001,
+    0.807,
+    0.807,
+    0.807,
+    0.807
+   ],
+   "alpha": 0.05,
+   "critical_values": [
+    2.3115202772836727,
+    2.255541770951035
+   ],
+   "mean_block": 1.1509782518120482,
+   "n_boot": 1000,
+   "statistics": [
+    3.294142073255244,
+    0.24667206832114968,
+    0.3171424693355758,
+    0.47074808702244436,
+    -0.2328338261439755
+   ],
+   "superior_trials": [
+    "v0"
+   ],
+   "trial_names": [
+    "v0",
+    "v1",
+    "v2",
+    "v3",
+    "v4"
+   ]
+  }
+ },
+ "60": {
+  "explain": "RESULT: this could be luck.\nThe best of 5 strategies without any skill would be expected to reach a Sharpe ratio of\nabout 0.1801 per row. 'v0' reached 0.3323 per row: above it, but not by enough for 60\nrows of data.\n\nCheck                                                Result      Usual bar     Met?\nBetter than the best of 5 lucky ones? (DSR)          0.88        0.95 or more  no\nBeats the benchmark after counting every try? (SPA)  p = 0.0040  below 0.05    yes\nVariants that pass on their own (StepM)              4 of 5\n\nWhat the results mean\n- DSR (deflated Sharpe ratio), the main check. It weighs the distance to the hurdle\n  against the length of the data and its extreme rows; 0.50 is level with the hurdle.\n  Here it is 0.88. Had 'v0' been your only try, it would be 0.99: the difference is the\n  price of the search.\n- PBO (probability of backtest overfitting) needs more rows than the 60 here for its\n  number of blocks, so it was skipped. Fewer blocks need fewer rows: 4 for each block.\n- SPA (Hansen's test). If none of the variants were better than the benchmark (a return\n  of 0 unless you set another), a result at least this good would still come up in less\n  than 1% of cases.\n- StepM (Romano-Wolf). Tests every variant on its own and still keeps the chance of even\n  one false pass at 5%. Passed: 'v4', 'v0', 'v1', 'v2'.\n\nWhat this does not tell you\n- It does not predict or guarantee future results. Meeting every bar means that luck in\n  the search is an unlikely explanation, not that the strategy will make money.\n- Missing a bar does not prove that a strategy is worthless. The data may be too short\n  to tell.\n- It only counts the tries you tell it about. Ideas you dropped along the way count too.\n- It cannot see look-ahead, missing costs or bad data in the backtest.",
+  "markdown": "| Check | Value | Details |\n| --- | --- | --- |\n| Selected trial | v0 | T = 60, observed N = 5, total n_trials = 5 |\n| Per-period Sharpe | 0.3323 | Selected trial mean / sd (ddof=1) |\n| PSR(0) | 0.9954 | Prob. true per-period Sharpe > 0 |\n| DSR (n_trials=5) | 0.8834 | Primary; SR_0 = 0.1801 |\n| DSR (effective N=5.00) | 0.8834 | Secondary (optimistic when N is not much smaller than T); SR_0 = 0.1801 |\n| PBO (CSCV) | skipped | PBO skipped: need at least 64 periods for 16 blocks (got 60). |\n| Reality Check p-value | 0.0120 | stat = 0.0284, n_boot = 1000, mean_block = 4.56 |\n| SPA p-values (lower / consistent / upper) | 0.0030 / 0.0040 / 0.0040 | stat = 2.9354 |\n| StepM survivors | 4 | alpha = 0.05; v4, v0, v1, v2 |\n| Best periods holding the whole profit | 11 of 60 | Normal returns with the same mean and sd on 60 active periods: 12; without the best 1 the total return is 0.1915 instead of 0.2200 |\n\n- DSR 0.88 < 0.95: the selected Sharpe ratio (0.3323) is not distinguishable from the best of 5 no-skill trials (SR_0 = 0.1801).\n- PBO skipped: need at least 64 periods for 16 blocks (got 60).\n- Reality Check (p = 0.012) and consistent SPA (p = 0.004) both reject the no-outperformance null at the 5% level.\n- StepM (alpha = 0.05) identified 4 trial(s) beating the benchmark: v4, v0, v1, v2.\n- Take away the best 11 of 60 periods and the selected trial has no profit left; for normally distributed returns with the same mean and standard deviation it takes 12.",
+  "notes": [
+   "DSR 0.88 < 0.95: the selected Sharpe ratio (0.3323) is not distinguishable from the best of 5 no-skill trials (SR_0 = 0.1801).",
+   "PBO skipped: need at least 64 periods for 16 blocks (got 60).",
+   "Reality Check (p = 0.012) and consistent SPA (p = 0.004) both reject the no-outperformance null at the 5% level.",
+   "StepM (alpha = 0.05) identified 4 trial(s) beating the benchmark: v4, v0, v1, v2.",
+   "Take away the best 11 of 60 periods and the selected trial has no profit left; for normally distributed returns with the same mean and standard deviation it takes 12."
+  ],
+  "spa": {
+   "mean_block": 4.561715677018637,
+   "n_boot": 1000,
+   "p_consistent": 0.004,
+   "p_lower": 0.003,
+   "p_upper": 0.004,
+   "statistic": 2.9353738879260054,
+   "trial_names": [
+    "v0",
+    "v1",
+    "v2",
+    "v3",
+    "v4"
+   ]
+  },
+  "stepm": {
+   "adjusted_p_values": [
+    0.029,
+    0.031,
+    0.036,
+    0.641,
+    0.014
+   ],
+   "alpha": 0.05,
+   "critical_values": [
+    2.2892328553264396,
+    2.0283742318752687,
+    1.6783681954276692
+   ],
+   "mean_block": 4.561715677018637,
+   "n_boot": 1000,
+   "statistics": [
+    2.4330575940814643,
+    2.302745707353205,
+    2.1537037211625862,
+    -0.37146079798551457,
+    2.9353738879260054
+   ],
+   "superior_trials": [
+    "v4",
+    "v0",
+    "v1",
+    "v2"
+   ],
+   "trial_names": [
+    "v0",
+    "v1",
+    "v2",
+    "v3",
+    "v4"
+   ]
+  }
+ }
+}

@@ -1,6 +1,6 @@
 # Whole-search overfitting audit
 
-`audit(returns, selected=None, benchmark=0.0, n_trials=None, n_boot=2000, pbo_blocks=16, seed=0, *, sr_variance=None, values=None)`
+`audit(returns, selected=None, benchmark=0.0, n_trials=None, n_boot=2000, pbo_blocks=16, seed=0, *, sr_variance=None, values=None, studentize="sample")`
 runs the library's main multiple-testing and overfitting diagnostics in one call
 and returns a frozen `AuditReport`.
 
@@ -35,6 +35,18 @@ and returns a frozen `AuditReport`.
 - `pbo_blocks`: even integer `>= 4` specifying the number of CSCV blocks. PBO
   is skipped with a note when `T < 4 * pbo_blocks` or `N < 2`.
 - `seed`: integer or `numpy.random.Generator` controlling the bootstrap draws.
+- `studentize`: `"sample"` (the default) or `"resample"`, passed to `spa` and
+  `stepm`. `"resample"` makes both tests more careful in short histories, at
+  about twice their run time; see [bootstrap.md](bootstrap.md#studentize-every-resample).
+  The report, its table, `explain()` and `to_dict()["studentize"]` say which
+  was used. The
+  default keeps the numbers of earlier versions.
+
+  ```python
+  result = audit(returns, n_trials=20, studentize="resample", seed=0)
+  ```
+
+  On the command line: `overfit-audit audit returns.csv --studentize resample`.
 
 ## What the report computes
 
@@ -146,7 +158,10 @@ same result.
   `T < SMALL_SAMPLE_T` (the module constant `overfit_audit.report.SMALL_SAMPLE_T`,
   30), `audit()` adds a sentence to the notes saying these p-values are
   unreliable and sets `small_sample_warning` (also in `to_dict()`). It does not
-  refuse the input or change any p-value. From 30 periods on, luck passed the
+  refuse the input or change any p-value. From 30 up to 120 periods
+  (`overfit_audit.report.CAREFUL_BOOTSTRAP_T`) with the default `studentize`,
+  the notes and `explain()` end with one sentence instead that names `studentize="resample"`,
+  because SPA and StepM still find skill too often there. From 30 periods on, luck passed the
   DSR, SPA and PBO together in fewer than 8 of 100 searches in every case we
   measured. The highest rates came from similar trials with autocorrelated
   returns.

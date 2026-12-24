@@ -302,6 +302,31 @@ def test_broken_files(
     assert message in refused(capsys, str(path), "--n-trials", "1")
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "a,b\n0.01,0.02\n0.01,hello\n0.0,0.01\n0.02,world\n",
+        "a;b\n0,01;0,02\n0,01;hello\n0,0;0,01\n0,02;world\n",
+    ],
+    ids=["decimal point", "decimal comma"],
+)
+def test_text_error_names_first_non_numeric_value(
+    text: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "broken.csv"
+    path.write_text(text, encoding="utf-8")
+    assert "column 'b' holds text such as 'hello'" in refused(capsys, str(path))
+
+
+def test_text_error_falls_back_when_all_values_are_readable(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "broken.csv"
+    # Mixing decimal signs leaves a text column even though each normalized value is numeric.
+    path.write_text("a;b\n0,01;0,02\n0,01;0.03\n0,0;0,01\n0,02;0,04\n", encoding="utf-8")
+    assert "column 'b' holds text such as '0,02'" in refused(capsys, str(path))
+
+
 @pytest.mark.parametrize("values", ["returns", "equity"])
 @pytest.mark.parametrize("sep", ["-", "/", "."])
 def test_unsorted_dates_are_not_read_day_first(sep: str, values: Any, tmp_path: Path) -> None:

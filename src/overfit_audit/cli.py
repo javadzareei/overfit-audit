@@ -169,6 +169,13 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--seed", type=int, default=0, help="seed of the bootstrap (default: %(default)s)"
     )
+    run.add_argument(
+        "--studentize",
+        choices=("sample", "resample"),
+        default="sample",
+        help="'resample' makes SPA and StepM more careful in short histories, at about twice "
+        "their run time (default: %(default)s, the numbers of earlier versions)",
+    )
     gate = run.add_argument_group(
         "pass or fail",
         "For scripts and CI: end with PASS or FAIL and exit code 0 or 1. PASS means that the bars "
@@ -370,6 +377,7 @@ def _audit(args: argparse.Namespace) -> int:
             seed=args.seed,
             sr_variance=sr_variance,
             values="returns",  # read_returns has already refused or converted account values
+            studentize=args.studentize,
         )
     reasons = missed_bars(report, **gate) if args.strict else None
     _show(args, table, report, reasons)

@@ -87,7 +87,7 @@ accounts for the benchmark. For `cscv`, use
 The deflated Sharpe ratio (DSR) is not appropriate because it adjusts a Sharpe
 ratio, not a proper scoring rule.
 
-Run the [synthetic weather example](../examples/probabilistic_forecasts.py)
+Run the [synthetic weather example](https://github.com/javadzareei/overfit-audit/blob/main/examples/probabilistic_forecasts.py)
 with `python examples/probabilistic_forecasts.py`. It audits three correlated
 forecast variants separately for log loss and Brier, with no network or real data.
 

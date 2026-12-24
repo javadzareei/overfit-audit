@@ -211,7 +211,12 @@ def explain(report: AuditReport, *, periods_per_year: float | None = None) -> st
             _fill(
                 f"SPA (Hansen's test). If {subject} better than the benchmark (a return of 0 "
                 "unless you set another), a result at least this good would still come up in "
-                f"{_percent(spa_p)} of cases.",
+                f"{_percent(spa_p)} of cases."
+                + (
+                    ' SPA and StepM used the more careful studentize="resample" here.'
+                    if report.studentize == "resample"
+                    else ""
+                ),
                 "- ",
                 "  ",
             )
@@ -228,6 +233,13 @@ def explain(report: AuditReport, *, periods_per_year: float | None = None) -> st
         else:
             text += "None passed."
         lines.append(_fill(text, "- ", "  "))
+    if whole_search:
+        # Imported here: report.py imports this module.
+        from overfit_audit.report import _careful_bootstrap_note
+
+        careful = _careful_bootstrap_note(report.n_obs, report.studentize)
+        if careful is not None:
+            lines.append(_fill(careful, "- ", "  "))
     if not whole_search:
         lines.append(
             _fill(

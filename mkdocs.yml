@@ -1,0 +1,102 @@
+# Documentation site, built from docs/ with Zensical (it reads this MkDocs-style file).
+# Build locally:  pip install -r .github/requirements-docs.txt
+#                 PYTHONPATH=tools zensical build --clean --strict
+# The output goes to site/, which is not committed.
+site_name: overfit-audit
+site_description: Statistics for backtest overfitting in Python
+site_url: https://javadzareei.github.io/overfit-audit/
+repo_url: https://github.com/javadzareei/overfit-audit
+repo_name: javadzareei/overfit-audit
+edit_uri: edit/main/docs/
+copyright: MIT License
+
+docs_dir: docs
+site_dir: site
+
+# Internal folders that the package build leaves out too (pyproject.toml).
+exclude_docs: |
+  reviews/
+  reports/
+  briefs/
+  SPEC.md
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - Command line: command-line.md
+      - Run all checks with audit(): report.md
+      - Conventions: conventions.md
+  - Statistics:
+      - Sharpe ratio tests: sharpe.md
+      - Number of trials: trials.md
+      - Probability of backtest overfitting: pbo.md
+      - Bootstrap tests: bootstrap.md
+      - Trading costs: costs.md
+      - Null models: nulls.md
+      - Profit concentration: concentration.md
+      - How often luck passes: false-alarms.md
+  - Data and leakage:
+      - Purged splits: splits.md
+      - Look-ahead checks: lookahead.md
+  - Adapters:
+      - backtesting.py: backtesting_py.md
+      - vectorbt: vectorbt.md
+      - Freqtrade: freqtrade.md
+      - Equity curves: equity.md
+  - Plans:
+      - Command line and adapters: upgrades/cli-and-framework-adapters.md
+
+theme:
+  name: material
+  features:
+    - content.action.edit
+    - content.code.copy
+    - navigation.sections
+    - navigation.top
+    - search.highlight
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+markdown_extensions:
+  - abbr
+  - admonition
+  - attr_list
+  - footnotes
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.arithmatex:
+      generic: true
+  # Reads $`...`$ and list indentation as GitHub does (tools/github_markdown.py,
+  # loaded when tools/ is on PYTHONPATH).
+  - github_markdown
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.blocks.admonition
+  - pymdownx.superfences:
+      custom_fences:
+        # GitHub's ```math blocks, rendered by MathJax like $$ blocks.
+        - name: math
+          class: arithmatex
+          format:
+            object: pymdownx.arithmatex.arithmatex_fenced_format
+            kwds:
+              mode: generic
+
+extra_javascript:
+  - javascripts/mathjax.js
+  - https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js
+
+validation:
+  not_found: warn
+  anchors: warn

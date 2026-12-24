@@ -63,7 +63,7 @@ from overfit_audit.sharpe import (
 )
 from overfit_audit.trials import EffectiveTrials, effective_n, trial_sharpes
 
-__all__ = ["SMALL_SAMPLE_T", "AuditReport", "audit"]
+__all__ = ["CAREFUL_BOOTSTRAP_T", "SMALL_SAMPLE_T", "AuditReport", "audit"]
 
 SMALL_SAMPLE_T: int = 30
 """Number of return periods below which ``audit`` warns about the bootstrap tests.
@@ -76,6 +76,18 @@ sets ``AuditReport.small_sample_warning``; it never refuses the input and never
 changes a p-value.
 """
 
+CAREFUL_BOOTSTRAP_T: int = 120
+"""Number of return periods below which ``audit`` points to ``studentize="resample"``.
+
+From ``SMALL_SAMPLE_T`` up to this length, SPA and StepM with the default
+``studentize="sample"`` still find skill in searches without any more often than
+the nominal 5%. In ``docs/false-alarms.md``, SPA at T = 60 did so in about 11%
+of searches over 50 independent variants and 27% over 50 autocorrelated ones;
+with 5 variants the rates were 7.6% and 15.2%. There the report, its notes and
+``explain()`` add one sentence that names the option; it never changes a p-value.
+"""
+
+_Studentize: TypeAlias = Literal["sample", "resample"]
 _Returns: TypeAlias = ArrayLike | pd.DataFrame | pd.Series
 _Benchmark: TypeAlias = ArrayLike | pd.Series
 _Seed: TypeAlias = int | np.random.Generator | None
@@ -175,6 +187,16 @@ def _small_sample_warning(n_obs: int) -> str | None:
     )
 
 
+def _careful_bootstrap_note(n_obs: int, studentize: _Studentize) -> str | None:
+    if studentize != "sample" or not SMALL_SAMPLE_T <= n_obs < CAREFUL_BOOTSTRAP_T:
+        return None
+    return (
+        f"With {n_obs} periods (fewer than {CAREFUL_BOOTSTRAP_T}), SPA and StepM find skill in "
+        'searches without any too often; studentize="resample" (on the command line '
+        "--studentize resample) makes them more careful."
+    )
+
+
 def _benchmark_note(comparison: SharpeDifference, n_trials: int) -> str:
     direction = "above" if comparison.difference >= 0.0 else "below"
     note = (
@@ -221,6 +243,7 @@ def _build_notes(
     concentration_note: str | None,
     benchmark_note: str | None,
     small_sample_warning: str | None,
+    careful_bootstrap_note: str | None = None,
 ) -> list[str]:
     notes: list[str] = []
 
@@ -311,6 +334,9 @@ def _build_notes(
     if small_sample_warning is not None:
         notes.append(small_sample_warning)
 
+    if careful_bootstrap_note is not None:
+        notes.append(careful_bootstrap_note)
+
     return notes
 
 
@@ -368,6 +394,9 @@ class AuditReport:
         How many of the best periods of ``selected`` hold its whole profit, from
         :func:`overfit_audit.concentration.profit_concentration`. It describes the
         returns and is not a test. Always set by :func:`audit`.
+    studentize : {"sample", "resample"}
+        How SPA and StepM studentized their statistics, as passed to
+        :func:`audit`.
     """
 
     selected: Hashable
@@ -389,6 +418,7 @@ class AuditReport:
     small_sample_warning: str | None = None
     sharpe_vs_benchmark: SharpeDifference | None = None
     profit_concentration: ProfitConcentration | None = None
+    studentize: _Studentize = "sample"
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize the full audit report to a JSON-safe dictionary.
@@ -414,6 +444,7 @@ class AuditReport:
             "reality_check": self.reality_check.to_dict(),
             "spa": self.spa.to_dict(),
             "stepm": self.stepm.to_dict(),
+            "studentize": self.studentize,
             "notes": list(self.notes),
             "small_sample_warning": self.small_sample_warning,
             "sharpe_vs_benchmark": (
@@ -479,6 +510,11 @@ class AuditReport:
         else:
             stepm_val = "0"
             stepm_detail = f"alpha = {self.stepm.alpha:.2f}; none"
+        spa_detail = f"stat = {self.spa.statistic:.4f}"
+        if self.studentize == "resample":
+            # Said only for the option, so the default table stays as earlier versions wrote it.
+            spa_detail += "; studentized in each resample"
+            stepm_detail = f"studentized in each resample; {stepm_detail}"
 
         rows = [
             (
@@ -511,7 +547,7 @@ class AuditReport:
             (
                 "SPA p-values (lower / consistent / upper)",
                 f"{self.spa.p_lower:.4f} / {self.spa.p_consistent:.4f} / {self.spa.p_upper:.4f}",
-                f"stat = {self.spa.statistic:.4f}",
+                spa_detail,
             ),
             ("StepM survivors", stepm_val, stepm_detail),
         ]
@@ -564,6 +600,7 @@ def audit(
     *,
     sr_variance: float | None = None,
     values: Literal["returns"] | None = None,
+    studentize: _Studentize = "sample",
 ) -> AuditReport:
     """Run an end-to-end overfitting audit on a matrix of trial returns.
 
@@ -607,6 +644,14 @@ def audit(
         returns are refused, because the checks would mistake even noise for a
         triumph. ``"returns"`` states that the numbers are returns and turns
         that check off, for example for returns over overlapping periods.
+    studentize : {"sample", "resample"}, default "sample"
+        Passed to :func:`overfit_audit.bootstrap.spa` and
+        :func:`overfit_audit.bootstrap.stepm`. ``"resample"`` divides each
+        resampled statistic by the standard deviation of its own resample, which
+        keeps the false-alarm rate of both tests much closer to 5% in short
+        histories, at about twice their run time and with less power there. The
+        default keeps the numbers of earlier versions. Reality Check is not
+        studentized and does not change.
 
     Returns
     -------
@@ -617,7 +662,8 @@ def audit(
     Raises
     ------
     ValueError
-        If inputs are invalid, a column looks like account values and ``values``
+        If inputs are invalid, ``studentize`` is neither ``"sample"`` nor
+        ``"resample"``, a column looks like account values and ``values``
         is not ``"returns"``, ``n_trials < N``, ``pbo_blocks`` is not an even
         integer >= 4, ``selected`` does not match any trial, or the full-search
         Sharpe variance is omitted when ``n_trials > N``.
@@ -634,7 +680,9 @@ def audit(
     more often than the nominal level in short samples. When
     ``T < SMALL_SAMPLE_T`` (30) the report adds a sentence saying that their
     p-values are unreliable and sets ``small_sample_warning``; the input is
-    not refused and no p-value is changed.
+    not refused and no p-value is changed. From 30 up to
+    ``CAREFUL_BOOTSTRAP_T`` (120) periods with the default ``studentize``, it
+    adds one sentence that names ``studentize="resample"`` instead.
 
     References
     ----------
@@ -669,6 +717,8 @@ def audit(
 
     if values not in (None, "returns"):
         raise ValueError(f"values must be 'returns' or None, got {values!r}")
+    if not isinstance(studentize, str) or studentize not in ("sample", "resample"):
+        raise ValueError(f'studentize must be "sample" or "resample", got {studentize!r}')
 
     matrix = as_returns_2d(returns, min_obs=3)
     n_obs, n_cols = matrix.shape
@@ -748,6 +798,7 @@ def audit(
         n_boot=n_boot,
         mean_block=rc_result.mean_block,
         seed=rng,
+        studentize=studentize,
     )
     stepm_result = stepm(
         returns,
@@ -756,6 +807,7 @@ def audit(
         n_boot=n_boot,
         mean_block=rc_result.mean_block,
         seed=rng,
+        studentize=studentize,
     )
 
     benchmark_result: SharpeDifference | None = None
@@ -792,6 +844,7 @@ def audit(
         concentration_note=_concentration_note(concentration_result),
         benchmark_note=benchmark_note,
         small_sample_warning=small_sample_warning,
+        careful_bootstrap_note=_careful_bootstrap_note(n_obs, studentize),
     )
 
     return AuditReport(
@@ -814,4 +867,5 @@ def audit(
         small_sample_warning=small_sample_warning,
         sharpe_vs_benchmark=benchmark_result,
         profit_concentration=concentration_result,
+        studentize=studentize,
     )

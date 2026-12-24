@@ -144,6 +144,10 @@ def test_deflated_sharpe_ratio_from_returns() -> None:
     assert float(a) == a.probability
     m = S.moments(r)
     assert a.sharpe == pytest.approx(m.sharpe)
+    assert a.n_obs == len(r)
+    assert a.skew == pytest.approx(stats.skew(r))
+    assert a.kurtosis == pytest.approx(stats.kurtosis(r, fisher=False))
+    assert a.method == "exact"
     assert a.probability == pytest.approx(
         S.dsr_from_stats(m.sharpe, m.n_obs, 200, a.sr_variance, m.skew, m.kurtosis)
     )
@@ -257,3 +261,11 @@ def test_degenerate_two_point_moments() -> None:
     assert S.psr_from_stats(1.0, 50, 0.0, 2.0, 5.0) == 1.0
     assert S.psr_from_stats(1.0, 50, 1.5, 2.0, 5.0) == 0.0
     assert S.min_track_record_length(1.0, 0.0, 2.0, 5.0) == 1.0
+
+
+def test_normal_moment_defaults() -> None:
+    normal = {"skew": 0.0, "kurtosis": 3.0}
+    assert S.sharpe_variance_term(0.5) == S.sharpe_variance_term(0.5, **normal)
+    assert S.sharpe_std_error(0.5, 10) == S.sharpe_std_error(0.5, 10, **normal)
+    assert S.psr_from_stats(0.5, 10) == S.psr_from_stats(0.5, 10, **normal)
+    assert S.dsr_from_stats(0.5, 10, 4, 0.04) == S.dsr_from_stats(0.5, 10, 4, 0.04, **normal)

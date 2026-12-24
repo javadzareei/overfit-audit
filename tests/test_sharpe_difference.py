@@ -62,6 +62,7 @@ def test_hac_matches_the_raw_moment_delta_method(lags: int, ar: float) -> None:
     assert result.statistic == pytest.approx(result.difference / expected, rel=1e-9)
     assert result.p_value == pytest.approx(2 * stats.norm.sf(abs(result.statistic)), rel=1e-9)
     assert result.hac_lags == lags
+    assert result.method == "hac"
 
 
 def test_memmel_matches_the_published_formula() -> None:
@@ -74,6 +75,7 @@ def test_memmel_matches_the_published_formula() -> None:
     assert result.std_error == pytest.approx(math.sqrt(variance / (n - 1)), rel=1e-12)
     assert result.correlation == pytest.approx(rho, rel=1e-12)
     assert result.hac_lags is None
+    assert result.method == "memmel"
 
 
 @pytest.mark.parametrize("method", ["hac", "memmel"])

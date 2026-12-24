@@ -132,6 +132,9 @@ def test_no_profit_has_no_concentration() -> None:
         shares = (result.best_share, result.normal_best_share)
         assert shares + (result.periods_to_zero, result.normal_periods_to_zero) == (None,) * 4
         assert result.total_without_best <= result.total
+        assert result.n_obs == len(returns)
+        assert result.n_active == np.count_nonzero(returns)
+        assert result.n_best == 1  # One percent of these short samples, rounded up.
     # Next to nothing is still a profit, and one period is enough to lose it.
     tiny = profit_concentration([0.01, -0.01, 1e-9])
     assert tiny.periods_to_zero == 1

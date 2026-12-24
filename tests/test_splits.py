@@ -223,3 +223,15 @@ def test_label_end_is_validated(label_end: np.ndarray, message: str) -> None:
     for cv in (WalkForward(3, 2), CombinatorialPurgedKFold(5, 2)):
         with pytest.raises(ValueError, match=message):
             next(cv.split(X, label_end=label_end))
+
+
+def test_splitter_defaults() -> None:
+    walk = WalkForward(4, 2)
+    assert walk.anchored is False
+    assert walk.purge == 0
+
+    folds = CombinatorialPurgedKFold()
+    assert folds.n_groups == 6
+    assert folds.n_test_groups == 2
+    assert folds.purge == 0
+    assert folds.embargo == 0

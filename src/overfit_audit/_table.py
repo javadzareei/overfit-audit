@@ -225,7 +225,11 @@ def _to_numbers(frame: pd.DataFrame, decimal: str) -> tuple[pd.DataFrame, bool]:
         if pd.api.types.is_bool_dtype(column) or not pd.api.types.is_numeric_dtype(column):
             texts = column.dropna().astype(str).str.strip()
             if not (len(texts) and texts.str.endswith("%").all()):
-                example = texts.iloc[0] if len(texts) else ""
+                numbers = pd.to_numeric(
+                    texts.str.replace(decimal, ".", regex=False), errors="coerce"
+                )
+                bad = texts[numbers.isna()]
+                example = bad.iloc[0] if len(bad) else (texts.iloc[0] if len(texts) else "")
                 raise ValueError(
                     f"column {str(name)!r} holds text such as {example!r}; keep only the date "
                     "column and one column of numbers per strategy"

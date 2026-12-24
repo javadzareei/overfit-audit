@@ -35,13 +35,18 @@ def test_hand_computed_case() -> None:
     assert result.sharpe_cost == pytest.approx(0.02, rel=1e-12)
     assert (result.mean_turnover, result.n_obs) == (0.5, 4)
     assert result.mean_return == pytest.approx(0.01, rel=1e-12)
+    assert result.sharpe == pytest.approx(np.mean(returns) / np.std(returns, ddof=1))
     # Half of the mean may go: half of the cost.
-    assert break_even_cost(returns, turnover, target_mean=0.005).mean_cost == pytest.approx(0.01)
+    mean_target = 0.005
+    mean_result = break_even_cost(returns, turnover, target_mean=mean_target)
+    assert mean_result.mean_cost == pytest.approx(0.01)
+    assert mean_result.target_mean == mean_target
 
     # Net of 0.01 per unit the returns are 0.02, -0.01, 0.01, 0: mean 0.005, variance 0.0005 / 3.
     target = 0.005 / math.sqrt(0.0005 / 3)
     result = break_even_cost(returns, turnover, target_sharpe=target)
     assert result.sharpe_cost == pytest.approx(0.01, rel=1e-9)
+    assert result.target_sharpe == target
 
 
 @pytest.mark.parametrize("seed", range(20))

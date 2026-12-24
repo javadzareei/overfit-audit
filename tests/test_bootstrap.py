@@ -196,6 +196,7 @@ def test_stepm_critical_values_follow_step_order(monkeypatch: pytest.MonkeyPatch
 
     assert result.superior_trials == ["first", "second"]
     assert result.critical_values == [5.0, 3.0, 2.0]
+    assert result.statistics == [6.0, 4.0, 1.0]
 
 
 BootstrapTest = Callable[..., RealityCheckResult | SPAResult | StepMResult]
@@ -424,3 +425,9 @@ def test_studentize_resample_keeps_an_edge_beside_a_trial_that_hardly_ever_trade
 def test_studentize_rejects_other_names(test: BootstrapTest) -> None:
     with pytest.raises(ValueError, match="studentize must be"):
         test(np.random.default_rng(0).normal(size=(30, 2)), studentize="both")
+
+
+@pytest.mark.parametrize("method", [reality_check, spa, stepm])
+def test_default_bootstrap_count(method: Callable) -> None:
+    returns = np.random.default_rng(42).normal(size=(30, 2))
+    assert method(returns, mean_block=3, seed=7).n_boot == 2000
