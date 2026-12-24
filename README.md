@@ -20,6 +20,10 @@ numpy, scipy and pandas. Status: alpha (`0.8.0`).
 pip install overfit-audit
 ```
 
+Nothing to install: **[audit your own CSV file in the browser](https://javadzareei.github.io/overfit-audit/try/)**. The
+calculation runs on your computer, and the file is not uploaded. Every module has a page on the
+**[documentation site](https://javadzareei.github.io/overfit-audit/)**.
+
 ### 30-second example
 
 Search 200 moving-average crossover rules on a **pure random walk** (there is no edge to find), keep the
