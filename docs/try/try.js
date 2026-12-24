@@ -7,6 +7,7 @@ const $ = (id) => document.getElementById(id);
 const buttons = [$("example"), $("form").querySelector("button[type=submit]")];
 let worker = null;
 let exampleUrl = null;
+let turn = 0; // goes up with every start and stop, so a stopped start does not go on
 
 async function getWorker() {
   if (worker) return worker;
@@ -30,14 +31,16 @@ function status(text, failed = false) {
 }
 
 function stop() {
+  turn += 1;
   worker?.terminate();
   worker = null;
   busy(false);
 }
 
-/** Quote a word for a shell, only where it needs it. */
+/** Quote a word, only where it needs it. Double quotes also work in the Windows command prompt. */
 function quoted(word) {
-  return /^[\w.,:=/-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
+  if (/^[\w.,:=/-]+$/.test(word)) return word;
+  return /["$`\\!%]/.test(word) ? `'${word.replaceAll("'", `'\\''`)}'` : `"${word}"`;
 }
 
 /** Show the program's own text. Only the parts that are tables keep their line width. */
@@ -71,11 +74,13 @@ async function ask(name, file, options) {
   $("answer").hidden = false;
   $("verdict").hidden = $("result").hidden = $("again").hidden = true;
   busy(true);
+  const mine = (turn += 1);
   status("Starting ...");
   $("answer-title").focus();
   const began = performance.now();
   const bytes = file && (await file.arrayBuffer());
   const current = await getWorker();
+  if (mine !== turn) return;
   current.onmessage = ({ data }) => {
     if (data.kind === "status") {
       status(data.text);
@@ -94,7 +99,8 @@ async function ask(name, file, options) {
       status("Nothing was audited. The reason:", true);
     }
     show([data.out, data.err].filter(Boolean).join("\n").trimEnd());
-    const command = ["overfit-audit", "audit", quoted(name), ...options.map(quoted)].join(" ");
+    const path = quoted(name.replace(/^-/, "./-")); // a leading dash would read as an option
+    const command = ["overfit-audit", "audit", path, ...options.map(quoted)].join(" ");
     $("command").textContent = [
       "pip install overfit-audit",
       ...(file ? [] : [`overfit-audit example ${name}`]),
