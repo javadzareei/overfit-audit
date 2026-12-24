@@ -60,23 +60,22 @@ function show(text) {
 }
 
 /** Audit a file of the visitor, or the example when there is none. */
-async function audit(name, file, options) {
+function audit(name, file, options) {
+  ask(name, file, options).catch((error) => {
+    stop();
+    status(`The file could not be read, or this page is not complete: ${error.message}`, true);
+  });
+}
+
+async function ask(name, file, options) {
   $("answer").hidden = false;
   $("verdict").hidden = $("result").hidden = $("again").hidden = true;
   busy(true);
   status("Starting ...");
   $("answer-title").focus();
   const began = performance.now();
-  let bytes = null;
-  let current;
-  try {
-    bytes = file && (await file.arrayBuffer());
-    current = await getWorker();
-  } catch (error) {
-    stop();
-    status(`The file could not be read, or this page is not complete: ${error.message}`, true);
-    return;
-  }
+  const bytes = file && (await file.arrayBuffer());
+  const current = await getWorker();
   current.onmessage = ({ data }) => {
     if (data.kind === "status") {
       status(data.text);

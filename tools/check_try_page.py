@@ -1,9 +1,10 @@
 """Open docs/try/ in a real browser and compare its answers with the command line.
 
-Needs the released package and a browser:
-
-    pip install overfit-audit playwright
+    pip install playwright numpy scipy pandas
     python tools/check_try_page.py
+
+The page takes the newest release of overfit-audit from PyPI, so the script
+installs that version too, into a temporary folder, and compares with it.
 
 It uses the installed Google Chrome. ``--browser chromium`` takes the one that
 ``playwright install chromium`` downloads.
@@ -16,6 +17,8 @@ import functools
 import http.server
 import json
 import math
+import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -40,10 +43,19 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+def install(version: str, folder: Path) -> None:
+    subprocess.run(
+        [sys.executable, "-m", "pip", "install", "--quiet", "--no-deps", "--only-binary=:all:"]
+        + ["--target", str(folder / "package"), f"overfit-audit=={version}"],
+        check=True,
+    )
+
+
 def command_line(folder: Path, *arguments: str) -> tuple[int, str, str]:
     done = subprocess.run(
         [sys.executable, "-m", "overfit_audit", *arguments],
         cwd=folder,
+        env={**os.environ, "PYTHONPATH": str(folder / "package")},
         capture_output=True,
         text=True,
         check=False,
@@ -91,7 +103,6 @@ def main() -> int:
             problems.append(what)
 
     folder = Path(tempfile.mkdtemp())
-    command_line(folder, "example", "trials.csv")
     # Five rules, one of them with a real advantage, as account values.
     rng = np.random.default_rng(5)
     noise = rng.normal(0.0, 0.01, (500, 5)) + np.array([0.0, 0.0, 0.0, 0.0, 0.002])
@@ -132,6 +143,12 @@ def main() -> int:
         page.click("#example")
         status, text = answer(page)
         print(status)
+        version = re.search(r"overfit-audit (\S+) in", status)
+        if not version:
+            print(text)
+            return 1
+        install(version[1], folder)
+        command_line(folder, "example", "trials.csv")
         code, out, err = command_line(folder, "audit", "trials.csv", "--periods-per-year", "252")
         check(code == 0 and text == out, "the example gives the text of the command line")
         if text != out:
