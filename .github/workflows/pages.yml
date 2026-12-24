@@ -1,0 +1,53 @@
+# Publishes docs/try/ as https://javadzareei.github.io/overfit-audit/try/.
+# Needs one setting: Settings > Pages > Source: GitHub Actions.
+
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/try/**
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: collect the page
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: |
+          mkdir site
+          cp -r docs/try site/try
+          printf '<!doctype html><meta charset="utf-8"><title>overfit-audit</title><meta http-equiv="refresh" content="0; url=try/"><a href="try/">Audit your own CSV file</a>\n' > site/index.html
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+
+  deploy:
+    name: publish
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}try/
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
