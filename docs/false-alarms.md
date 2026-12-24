@@ -117,26 +117,29 @@ at 5 % again, now with this option (2,000 searches per cell):
 
 | Returns | Variants | T = 30 | T = 60 | T = 120 | T = 250 |
 | --- | --- | --- | --- | --- | --- |
-| Independent, normal | 5 | 5.4 % | 5.9 % | 5.8 % | 4.6 % |
+| Independent, normal | 5 | 5.5 % | 5.9 % | 5.8 % | 4.6 % |
 | | 50 | 4.2 % | 4.8 % | 5.1 % | 5.5 % |
 | Similar variants | 5 | 7.2 % | 5.0 % | 5.1 % | 4.5 % |
 | | 50 | 6.2 % | 6.2 % | 5.8 % | 4.7 % |
-| Fat tails | 5 | 6.0 % | 6.1 % | 4.8 % | 5.2 % |
-| | 50 | 3.0 % | 3.5 % | 4.3 % | 4.8 % |
+| Fat tails | 5 | 6.2 % | 6.1 % | 4.8 % | 5.2 % |
+| | 50 | 3.5 % | 3.5 % | 4.3 % | 4.8 % |
 | Calm and wild phases | 5 | 7.1 % | 6.0 % | 5.8 % | 5.7 % |
-| | 50 | 4.2 % | 5.1 % | 5.0 % | 4.7 % |
+| | 50 | 4.3 % | 5.1 % | 5.0 % | 4.7 % |
 | Autocorrelation 0.2 | 5 | 10.0 % | 9.8 % | 8.2 % | 6.2 % |
-| | 50 | 9.1 % | 9.9 % | 8.3 % | 7.5 % |
+| | 50 | 9.4 % | 9.9 % | 8.3 % | 7.5 % |
+| Similar, autocorrelated | 5 | 8.3 % | 7.9 % | 7.0 % | 5.3 % |
+| | 50 | 8.7 % | 8.8 % | 6.3 % | 6.2 % |
 
-Without autocorrelation the rate stays between 3.0 % and 7.2 %. The default reaches 22.6 % on the same data. With
-autocorrelated returns it is still too high, but never above 10 % instead of 41.7 %. With 1,000 autocorrelated periods
-and 50 variants it is 6.3 % instead of 9.2 % (1,000 searches), and with independent returns nothing changes there.
+Without autocorrelation the rate stays between 3.5 % and 7.2 %. The default reaches 22.6 % on the same data. With
+autocorrelated returns it is still too high, but at most 10 %, where the default reaches 41.7 %. With 1,000
+autocorrelated periods and 50 variants it is 6.3 % instead of 9.2 % (1,000 searches), and with independent returns
+nothing changes there.
 
 What does it cost? In a second round one variant had real skill, with a mean of four standard errors. Without
 autocorrelation the default found it in 81 to 99 of 100 searches. From 120 periods on the option finds it at most 3 of
-100 searches less often. With 30 periods and 50 variants it finds 67 to 90 of 100 instead of 87 to 96; a part of that gap
-is the false alarms that the default adds. With autocorrelated returns the loss is larger: 62 instead of 74 of 100 with
-120 periods and 50 variants.
+100 searches less often. With 30 periods and 50 variants it finds 68 to 90 of 100 instead of 87 to 96; a part of that gap
+is the false alarms that the default adds. With autocorrelated returns the loss is larger. The worst case we measured is
+55 instead of 86 of 100, with 30 periods and 50 variants. With 120 periods it is still 62 instead of 74.
 
 ## One check is not enough
 

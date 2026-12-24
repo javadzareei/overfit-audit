@@ -66,7 +66,7 @@ def test_the_page_shows_the_rates_with_every_resample_studentized() -> None:
     section = page.split("## Studentize every resample", 1)[1].split("\n## ", 1)[0]
     expected = [
         f"{100 * rates[f'{market}, {n_obs} x {n_trials}']['resample, luck']:.1f}"
-        for market in ("independent", "similar", "fat_tails", "volatile_phases", "momentum")
+        for market in dict.fromkeys(name.split(",")[0] for name in rates)
         for n_trials in (5, 50)
         for n_obs in (30, 60, 120, 250)
     ]

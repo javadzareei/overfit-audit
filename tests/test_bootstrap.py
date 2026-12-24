@@ -411,6 +411,15 @@ def test_studentize_resample_with_a_trial_that_hardly_ever_trades() -> None:
     assert np.all(np.isfinite(stepm(x, n_boot=1000, seed=0, studentize="resample").critical_values))
 
 
+def test_studentize_resample_keeps_an_edge_beside_a_trial_that_hardly_ever_trades() -> None:
+    x = np.random.default_rng(0).normal(size=(250, 5))
+    x[:, 0] += 0.4
+    x[:, 4] = 0.0
+    x[30, 4] = -1.0  # a single losing trade
+    assert spa(x, seed=1, studentize="resample").p_consistent < 0.01
+    assert stepm(x, seed=1, studentize="resample").superior_trials == ["trial_0"]
+
+
 @pytest.mark.parametrize("test", [spa, stepm])
 def test_studentize_rejects_other_names(test: BootstrapTest) -> None:
     with pytest.raises(ValueError, match="studentize must be"):

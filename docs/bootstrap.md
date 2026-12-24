@@ -163,12 +163,18 @@ estimate $\hat\omega_k$ itself is uncertain, and among many trials one will have
 because its $\hat\omega_k$ came out small. The default ignores that. With `"resample"` the
 bootstrap repeats it.
 
+$\hat\omega_k^*$ is never taken as less than half of $\hat\omega_k$. A variant that traded only once
+or twice has no variance at all in the resamples that miss its trades. Without this limit, one such
+variant could hide the skill of all the others. The limit is ours: Romano and Wolf's algorithm
+does not have it.
+
 In simulated searches without skill and without autocorrelation, the SPA p-value was below 0.05
 in 3 % to 7 % of the cases from 30 periods on, where the default gave up to 23 %. With an
-autocorrelation of 0.2 it was at most 10 % instead of 42 %. From 120 periods on, real skill was
-found almost as often as before; with 30 periods and 50 trials clearly less often
-([measured rates](false-alarms.md#studentize-every-resample)). Use it when the history is
-short or the search is wide.
+autocorrelation of 0.2 it was at most 10 % instead of 42 %. The price is that real skill is found
+less often ([measured rates](false-alarms.md#studentize-every-resample)). From 120 periods on and
+without autocorrelation the difference is small. The worst case was 55 instead of 86 times in 100,
+with 30 periods, 50 trials and autocorrelated returns. Use the option when the history is short or
+the search is wide.
 
 It takes about twice as long. `"sample"` stays the default, because it is the test of Hansen's
 paper and gives the numbers of earlier versions; `audit` uses it too.

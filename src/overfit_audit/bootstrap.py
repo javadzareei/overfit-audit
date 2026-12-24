@@ -301,10 +301,10 @@ def spa(
     times sqrt(T) divided by its estimated long-run standard deviation. The
     resampled statistic uses the same denominator, or with
     ``studentize="resample"`` the one of its own resample, from the same
-    formula. Its lower version retains
-    all negative sample means, its consistent version retains only means
-    whose z is below -sqrt(2 log log T), and its upper version centers all
-    trials at zero. P-values include ties with the observed statistic.
+    formula but never less than half of the original one. Its lower version
+    retains all negative sample means, its consistent version retains only
+    means whose z is below -sqrt(2 log log T), and its upper version centers
+    all trials at zero. P-values include ties with the observed statistic.
 
     The test is asymptotic and rejects too often in short samples and wide
     searches. In 4,000 simulated searches without skill per case the share of
@@ -597,8 +597,9 @@ def _studentized(
     for rows, resamples in _resamples(standardized, n_boot, mean_block, seed):
         draws[rows] = resamples.mean(axis=1) * multiplier
         again[rows] = _long_run_variance(resamples, weights)
-    # A resample can miss every period in which a trial moved. The floor keeps the ratio finite.
-    return observed, draws, np.sqrt(variance / np.maximum(again, 1e-12 * variance))
+    # A resample can miss every period in which a trial traded, and then has no variance left.
+    # Without a limit such a trial would decide the maximum for all others: the factor stops at 2.
+    return observed, draws, np.sqrt(variance / np.maximum(again, 0.25 * variance))
 
 
 def _spa_p_value(draws: np.ndarray, statistic: float) -> float:
