@@ -166,8 +166,8 @@ def try_to_leak(context: BrowserContext, home: str) -> tuple[str, list[str]]:
     return status, arrived
 
 
-def stop_a_slow_start(context: BrowserContext, home: str) -> tuple[str, list[str]]:
-    """Press Stop while worker.js is still on its way; return the status and later requests."""
+def stop_a_slow_start(context: BrowserContext, home: str) -> tuple[str, int]:
+    """Press Stop while worker.js is still on its way; return the status and the workers left."""
     page = context.new_page()
 
     def slowly(route: Route) -> None:
@@ -178,12 +178,11 @@ def stop_a_slow_start(context: BrowserContext, home: str) -> tuple[str, list[str
     page.goto(f"{home}/try/")
     page.click("#example")
     page.click("#stop")
-    later: list[str] = []
-    page.on("request", lambda request: later.append(request.url))
     page.wait_for_timeout(3000)
     status = page.locator("#status").text_content() or ""
+    workers = len(page.workers)
     page.close()
-    return status, [url for url in later if url.startswith("https:")]
+    return status, workers
 
 
 def main() -> int:
@@ -224,8 +223,8 @@ def main() -> int:
             not arrived and status.endswith("open: none"),
             f"hostile code cannot send anything elsewhere: {status} {arrived or ''}",
         )
-        status, later = stop_a_slow_start(context, home)
-        check(status == "Stopped." and not later, f"Stop also stops a slow start {later or ''}")
+        status, workers = stop_a_slow_start(context, home)
+        check(status == "Stopped." and not workers, f"Stop also stops a slow start ({workers} on)")
 
         context.on("request", requests.append)
         page = context.new_page()

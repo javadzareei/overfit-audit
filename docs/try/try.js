@@ -9,10 +9,12 @@ let worker = null;
 let exampleUrl = null;
 let turn = 0; // goes up with every start and stop, so a stopped start does not go on
 
-async function getWorker() {
+/** The worker for one start, or null when that start was stopped in the meantime. */
+async function getWorker(mine) {
   if (worker) return worker;
   // Started from a blob, the worker has to follow the page's Content-Security-Policy.
   const code = await (await fetch("worker.js")).text();
+  if (mine !== turn) return null;
   const url = URL.createObjectURL(
     new Blob([code.replace("@PYODIDE@", PYODIDE)], { type: "text/javascript" }),
   );
@@ -64,22 +66,23 @@ function show(text) {
 
 /** Audit a file of the visitor, or the example when there is none. */
 function audit(name, file, options) {
-  ask(name, file, options).catch((error) => {
+  const mine = (turn += 1);
+  ask(mine, name, file, options).catch((error) => {
+    if (mine !== turn) return; // a stopped start must not end the one after it
     stop();
     status(`The file could not be read, or this page is not complete: ${error.message}`, true);
   });
 }
 
-async function ask(name, file, options) {
+async function ask(mine, name, file, options) {
   $("answer").hidden = false;
   $("verdict").hidden = $("result").hidden = $("again").hidden = true;
   busy(true);
-  const mine = (turn += 1);
   status("Starting ...");
   $("answer-title").focus();
   const began = performance.now();
   const bytes = file && (await file.arrayBuffer());
-  const current = await getWorker();
+  const current = await getWorker(mine);
   if (mine !== turn) return;
   current.onmessage = ({ data }) => {
     if (data.kind === "status") {
