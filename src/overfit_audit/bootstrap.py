@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import math
 import warnings
 from collections.abc import Hashable, Iterator
@@ -407,10 +408,17 @@ def stepm(
         raise ValueError("alpha must be strictly between 0 and 1")
     means, centered, length, names = _prepare(returns, benchmark, n_boot, mean_block)
     if n_boot < 1000:
+        stacklevel = 1
+        frame = inspect.currentframe()
+        while frame is not None and frame.f_globals.get("__name__", "").startswith(
+            "overfit_audit."
+        ):
+            stacklevel += 1
+            frame = frame.f_back
         warnings.warn(
             "StepM with n_boot < 1000 may produce noisy bootstrap quantile estimates.",
             UserWarning,
-            stacklevel=2,
+            stacklevel=max(2, stacklevel),
         )
     observed, draws, ratios = _studentized(means, centered, n_boot, length, seed, studentize)
     draws = draws * ratios

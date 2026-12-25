@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 
 import numpy as np
 import pandas as pd
@@ -317,3 +318,15 @@ def test_values_returns_turns_the_check_off() -> None:
 def test_audit_refuses_unknown_values_option() -> None:
     with pytest.raises(ValueError, match="values must be 'returns' or None, got 'equity'"):
         audit(_noise(), values="equity")  # type: ignore[arg-type]
+
+
+def test_audit_stepm_warning_points_to_caller() -> None:
+    data = np.random.default_rng(42).normal(0.0, 0.01, size=(80, 3))
+
+    with pytest.warns(UserWarning, match="StepM with n_boot") as caught:
+        lineno = sys._getframe().f_lineno + 1
+        audit(data, n_boot=100, pbo_blocks=4, seed=42)
+
+    assert len(caught) == 1
+    assert caught[0].filename == __file__
+    assert caught[0].lineno == lineno

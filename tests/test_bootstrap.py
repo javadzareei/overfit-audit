@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import sys
 import warnings
 from collections.abc import Callable
 from dataclasses import FrozenInstanceError
@@ -267,10 +268,14 @@ def test_constant_differential_among_real_trials_is_refused(test: BootstrapTest)
 def test_stepm_warns_when_bootstrap_count_is_low() -> None:
     data = np.random.default_rng(42).normal(size=(60, 2))
 
-    with pytest.warns(UserWarning, match="n_boot"):
+    with pytest.warns(UserWarning, match="n_boot") as caught:
+        lineno = sys._getframe().f_lineno + 1
         result = stepm(data, n_boot=100, mean_block=4, seed=42)
 
     assert result.n_boot == 100
+    assert len(caught) == 1
+    assert caught[0].filename == __file__
+    assert caught[0].lineno == lineno
 
 
 def test_stepm_does_not_warn_at_bootstrap_count_threshold() -> None:
