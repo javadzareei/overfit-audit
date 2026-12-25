@@ -155,32 +155,37 @@ def _resolve_backtest_path(path: str | os.PathLike[str]) -> Path:
 def _load_backtest_payload(target: Path) -> dict[str, Any]:
     suffix = target.suffix.lower()
     if suffix == ".zip":
-        with zipfile.ZipFile(target, "r") as zf:
-            names = zf.namelist()
-            preferred = target.with_suffix(".json").name
-            if preferred in names:
-                raw = _read_zip_member_text(zf, preferred, target)
-                data = json.loads(raw)
-            else:
-                candidates = [
-                    name
-                    for name in names
-                    if name.endswith(".json")
-                    and not name.endswith("_config.json")
-                    and not name.endswith(".meta.json")
-                    and "/" not in name
-                ]
-                matches: list[dict[str, Any]] = []
-                for name in candidates:
-                    parsed = json.loads(_read_zip_member_text(zf, name, target))
-                    if isinstance(parsed, dict) and isinstance(parsed.get("strategy"), dict):
-                        matches.append(parsed)
-                if len(matches) != 1:
-                    raise ValueError(
-                        f"could not locate a unique backtest result JSON inside {target}; "
-                        f"expected {preferred!r}"
-                    )
-                data = matches[0]
+        try:
+            with zipfile.ZipFile(target, "r") as zf:
+                names = zf.namelist()
+                preferred = target.with_suffix(".json").name
+                if preferred in names:
+                    raw = _read_zip_member_text(zf, preferred, target)
+                    data = json.loads(raw)
+                else:
+                    candidates = [
+                        name
+                        for name in names
+                        if name.endswith(".json")
+                        and not name.endswith("_config.json")
+                        and not name.endswith(".meta.json")
+                        and "/" not in name
+                    ]
+                    matches: list[dict[str, Any]] = []
+                    for name in candidates:
+                        parsed = json.loads(_read_zip_member_text(zf, name, target))
+                        if isinstance(parsed, dict) and isinstance(parsed.get("strategy"), dict):
+                            matches.append(parsed)
+                    if len(matches) != 1:
+                        raise ValueError(
+                            f"could not locate a unique backtest result JSON inside {target}; "
+                            f"expected {preferred!r}"
+                        )
+                    data = matches[0]
+        except zipfile.BadZipFile as exc:
+            raise ValueError(
+                f"invalid Freqtrade backtest file {target}: not a readable zip archive"
+            ) from exc
     elif suffix == ".json":
         data = json.loads(_read_file_text(target))
         # Also allow a custom-named pointer JSON with latest_backtest.

@@ -152,6 +152,13 @@ def test_load_backtest_renamed_zip_and_errors(tmp_path: Path) -> None:
         freqtrade.load_backtest(bad_json)
 
 
+def test_corrupt_zip_raises_value_error(tmp_path: Path) -> None:
+    corrupt = tmp_path / "corrupt.zip"
+    corrupt.write_bytes(b"not a zip archive")
+    with pytest.raises(ValueError, match="invalid Freqtrade backtest file"):
+        freqtrade.load_backtest(corrupt)
+
+
 def test_load_hyperopt_fixture() -> None:
     df = freqtrade.load_hyperopt(HYPEROPT_FILE)
     assert len(df) == 4
