@@ -37,8 +37,14 @@ Thank you for your interest in contributing to `overfit-audit`.
 ```bash
 pip install -e ".[dev]"
 ruff check .
+ruff format --check .
 pytest -q
 ```
+
+CI does not run `ruff format --check .` yet. Some files on `main` are not
+formatted, and reformatting them all at once would conflict with open pull
+requests, so that waits for a quiet moment (#35). Until then, make sure your
+change does not add files to that list.
 
 Tests must be deterministic, require no network access, and keep the full
 suite fast (under 60 seconds on a single CPU). Mark longer Monte Carlo checks
