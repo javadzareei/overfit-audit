@@ -55,9 +55,18 @@ Maintainer: [@javadzareei](https://github.com/javadzareei)
   - [#112](https://github.com/javadzareei/overfit-audit/pull/112) ci: run ruff check and verify main ancestry in release workflow
 - [@mdabydeen](https://github.com/mdabydeen)
   - [#106](https://github.com/javadzareei/overfit-audit/pull/106) Document PBO tied-rank conventions with a worked example
+  - [#164](https://github.com/javadzareei/overfit-audit/pull/164) Raise ValueError for corrupt Freqtrade zip exports
 - [@Anakintano](https://github.com/Anakintano)
   - [#105](https://github.com/javadzareei/overfit-audit/pull/105) Document auditing probabilistic forecasts with an offline example
 - [@NANA-YMS](https://github.com/NANA-YMS)
   - [#96](https://github.com/javadzareei/overfit-audit/pull/96) Warn when StepM uses few bootstrap draws
 - [@Aahil-Riyaz](https://github.com/Aahil-Riyaz)
   - [#121](https://github.com/javadzareei/overfit-audit/pull/121) Exit quietly when a reader closes the output pipe
+  - [#162](https://github.com/javadzareei/overfit-audit/pull/162) docs: add ruff format --check to the quality gates
+- [@KaranDev316](https://github.com/KaranDev316)
+  - [#158](https://github.com/javadzareei/overfit-audit/pull/158) Pin defaults for Sharpe statistics, bootstrap tests and splitters
+  - [#160](https://github.com/javadzareei/overfit-audit/pull/160) Check CSCV purge boundaries and break-even returns
+- [@bhumika-231206](https://github.com/bhumika-231206)
+  - [#156](https://github.com/javadzareei/overfit-audit/pull/156) fix: name the first nonnumeric CSV value in validation errors
+- [@AyushPaul26](https://github.com/AyushPaul26)
+  - [#159](https://github.com/javadzareei/overfit-audit/pull/159) test: assert all twelve previously unchecked result fields
