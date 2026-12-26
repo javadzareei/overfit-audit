@@ -19,13 +19,22 @@ __all__ = ["as_p_values_1d", "as_returns_1d", "as_returns_2d", "looks_like_level
 SHARPE_REL_TOL = 1e-12
 
 
+def _real_returns(returns: Any, name: str) -> NDArray[np.float64]:
+    """Check for information that a cast to float64 would discard."""
+    if np.ma.is_masked(returns):
+        raise ValueError(f"{name} must not contain masked values")
+    if np.iscomplexobj(returns):
+        raise ValueError(f"{name} must contain only real numbers")
+    return np.asarray(returns, dtype=np.float64)
+
+
 def as_returns_1d(returns: Any, *, name: str = "returns", min_obs: int = 2) -> np.ndarray:
     """Return ``returns`` as a finite 1-D float64 array with at least ``min_obs`` values.
 
     Accepts lists, NumPy arrays and pandas Series. A 2-D input with a single
     column is flattened; any other shape is refused.
     """
-    arr = np.asarray(returns, dtype=np.float64)
+    arr = _real_returns(returns, name)
     if arr.ndim == 2 and 1 in arr.shape:
         arr = arr.reshape(-1)
     if arr.ndim != 1:
@@ -45,7 +54,7 @@ def as_returns_2d(returns: Any, *, name: str = "returns", min_obs: int = 2) -> n
 
     A 1-D input is treated as a single trial (one column).
     """
-    arr = np.asarray(returns, dtype=np.float64)
+    arr = _real_returns(returns, name)
     if arr.ndim == 1:
         arr = arr[:, None]
     if arr.ndim != 2:

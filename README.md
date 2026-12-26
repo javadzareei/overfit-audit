@@ -236,6 +236,8 @@ Conventions used across all modules:
   a winner ranked exactly at the median counts as overfit (`logit = 0`).
 - **Validation**: NaN, infinite values, constant series, and too-short inputs
   raise `ValueError` instead of being silently dropped or filled.
+  The return validators also reject masked values and complex numbers before
+  converting a vector or matrix to floats.
 - **Serialization**: report labels and lookahead values serialize NaN as JSON
   null and infinities as the strings "inf" and "-inf".
 
