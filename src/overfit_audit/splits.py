@@ -116,7 +116,8 @@ class WalkForward:
         label_end : sequence of int or None, optional
             For each row `i`, the position of the last row its label uses
             (inclusive), so `i <= label_end[i] < len(X)`. Training rows
-            whose label reaches the test window are removed.
+            whose label reaches the test window are removed. If that leaves
+            no training rows, iteration raises ValueError naming the fold.
 
         Yields
         ------
@@ -130,11 +131,14 @@ class WalkForward:
         Lopez de Prado (2018), Advances in Financial Machine Learning, ch. 7 and 12.
         """
         ends = _label_end(label_end, len(X))
-        for test_start in range(self.train_size, len(X) - self.test_size + 1, self.step):
+        starts = range(self.train_size, len(X) - self.test_size + 1, self.step)
+        for fold, test_start in enumerate(starts, start=1):
             train_start = 0 if self.anchored else test_start - self.train_size
             train: np.ndarray = np.arange(train_start, test_start - self.purge, dtype=np.intp)
             if ends is not None:
                 train = train[ends[train] < test_start]
+                if train.size == 0:
+                    raise ValueError(f"WalkForward fold {fold}: label_end leaves no training rows")
             yield (
                 train,
                 np.arange(test_start, test_start + self.test_size, dtype=np.intp),
