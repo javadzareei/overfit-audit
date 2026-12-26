@@ -142,6 +142,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     run.add_argument("--index-col", metavar="NAME", help="name of the date column")
     run.add_argument(
+        "--all-strategies",
+        action="store_true",
+        help="count a column as a strategy even when it looks like dates or row numbers "
+        "(default: refused)",
+    )
+    run.add_argument(
         "--drop-flat",
         action="store_true",
         help="leave out columns that never change, such as variants that never traded",
@@ -349,7 +355,11 @@ def _gate_options(args: argparse.Namespace, tries: int, n_columns: int) -> dict[
 
 def _audit(args: argparse.Namespace) -> int:
     table = read_returns(
-        args.file, index_col=args.index_col, values=args.values, drop_flat=args.drop_flat
+        args.file,
+        index_col=args.index_col,
+        values=args.values,
+        drop_flat=args.drop_flat,
+        all_strategies=args.all_strategies,
     )
     tries, sr_variance = _count_trials(args, table)
     gate = _gate_options(args, tries, table.returns.shape[1])

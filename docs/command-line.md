@@ -40,7 +40,9 @@ date,fast5_slow50,fast5_slow100,fast10_slow50
 - One column for **every variant you tried**, not only the good ones. The first line holds their names.
 - Returns, as fractions (`0.0041`) or percent (`0.41`, `0.41%`). The unit does not matter as long as
   it is the same everywhere.
-- The date column is optional. Without it, the oldest row comes first.
+- The date column is optional. Without it, the oldest row comes first. Put it first and call it `date`. Dates can also be
+  numbers, such as `20240102` or Unix seconds. A column that looks like dates or row numbers under another name is refused,
+  because as a strategy it would win the search: say what it is with `--index-col NAME` or `--all-strategies`.
 
 Account values (an equity curve) work too: add `--values equity` and they are turned into returns.
 Without it, the command refuses numbers that look like account values, because the main checks would call
@@ -106,7 +108,8 @@ The text then shows each check with the usual bar and explains it. The bars are 
 | `--sr-variance V` | Variance of the per-row Sharpe ratios of all tries, or `no-skill`. Needed when you tried more than the file holds |
 | `--selected NAME` | Audit this column instead of the one with the highest Sharpe ratio |
 | `--values returns` or `--values equity` | What the numbers are |
-| `--index-col NAME` | Name of the date column, if it is not the first one |
+| `--index-col NAME` | Name of the date column, if it is not the first one or its name does not say so |
+| `--all-strategies` | Count a column as a strategy even when it looks like dates or row numbers, for example an account that rises in every row |
 | `--drop-flat` | Leave out columns that never change, such as variants that never traded |
 | `--periods-per-year P` | Also show Sharpe ratios per year: 252 for trading days, 365 for crypto days, 12 for months |
 | `--n-boot N`, `--pbo-blocks N`, `--seed N` | As in [`audit()`](report.md) |
