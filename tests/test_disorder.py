@@ -63,6 +63,26 @@ def test_message_says_how_to_fix(run) -> None:
             run(bad, n_boot=40, seed=1)
 
 
+@pytest.mark.parametrize("run", _ALL)
+def test_missing_date_is_refused(run) -> None:
+    shuffled = _returns().sample(frac=1, random_state=2)
+    idx = shuffled.index.to_series()
+    idx.iloc[200] = pd.NaT
+    shuffled.index = pd.DatetimeIndex(idx)
+    with pytest.raises(ValueError, match="missing date"):
+        run(shuffled, n_boot=40, seed=1)
+
+
+@pytest.mark.parametrize("run", _ALL)
+def test_repeated_dates_with_one_missing_are_refused(run) -> None:
+    doubled = pd.concat([_returns(), _returns()])
+    idx = doubled.index.to_series()
+    idx.iloc[500] = pd.NaT
+    doubled.index = pd.DatetimeIndex(idx)
+    with pytest.raises(ValueError, match="missing date"):
+        run(doubled, n_boot=40, seed=1)
+
+
 def test_falling_period_index_is_refused() -> None:
     table = _returns()
     table.index = pd.period_range("2024-01", periods=500, freq="D").to_timestamp().to_period("D")

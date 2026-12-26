@@ -112,15 +112,22 @@ def refuse_disorder(returns: Any) -> None:
     ``audit``, ``cscv``, ``reality_check``, ``spa`` and ``stepm`` need rows in
     order of time, oldest first. Shuffled rows destroy the autocorrelation that
     the block bootstrap keeps, and repeated dates make the sample look longer
-    than it is. Only a ``DatetimeIndex`` or ``PeriodIndex`` is checked: other
+    than it is. A missing date (NaT) is refused with its own message. Only a
+    ``DatetimeIndex`` or ``PeriodIndex`` is checked: other
     labels, such as trade numbers after a ``groupby``, say nothing about time,
     and NumPy arrays carry no dates.
     """
     if not isinstance(returns, (pd.Series, pd.DataFrame)):
         return
     index = returns.index
-    if not isinstance(index, (pd.DatetimeIndex, pd.PeriodIndex)) or index.isna().any():
+    if not isinstance(index, (pd.DatetimeIndex, pd.PeriodIndex)):
         return
+    missing = int(index.isna().sum())
+    if missing:
+        raise ValueError(
+            f"the index has {missing} missing date(s); drop those rows or fill in "
+            "their dates before calling"
+        )
     if not index.is_unique:
         raise ValueError(
             "the index has repeated dates, which makes the sample look longer than it is; "
