@@ -7,7 +7,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from overfit_audit.pbo import ConstantHalfError, _purged_sample, cscv
+from overfit_audit.pbo import (
+    ConstantHalfError,
+    _ConstantHalf,
+    _custom_scores,
+    _purged_sample,
+    _sample_sharpe,
+    cscv,
+)
 
 
 def _mean(sample: np.ndarray) -> np.ndarray:
@@ -241,3 +248,14 @@ def test_cscv_names_unlabelled_trials_by_position() -> None:
     with pytest.raises(ConstantHalfError) as caught:
         cscv(_late_starter().to_numpy(), n_blocks=8)
     assert caught.value.trials == ["trial_4"]
+
+
+def test_purged_scores_name_constant_trials_of_every_group() -> None:
+    # Group 0 is constant for trial 0 only, group 1 for trial 1 only.
+    values = np.random.default_rng(3).normal(0, 0.01, (4, 5, 3))
+    values[0:2, :, 0] = 0.0
+    values[2:4, :, 1] = 0.0
+    groups = np.array([[0, 1], [2, 3]])
+    with pytest.raises(_ConstantHalf) as caught:
+        _custom_scores(_sample_sharpe, values, groups, purge=1)
+    assert caught.value.positions.tolist() == [0, 1]

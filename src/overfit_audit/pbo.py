@@ -178,17 +178,25 @@ def _custom_scores(
 ) -> np.ndarray:
     n_trials = blocks.shape[2]
     scores = np.empty((len(groups), n_trials))
+    constant: set[int] = set()
     for i, group in enumerate(groups):
         sample = (
             _purged_sample(blocks, group, purge) if purge else blocks[group].reshape(-1, n_trials)
         )
-        raw = metric(sample)
+        try:
+            raw = metric(sample)
+        except _ConstantHalf as exc:
+            # Score the other groups too, so that every constant trial is named.
+            constant.update(exc.positions.tolist())
+            continue
         if np.shape(raw) != (n_trials,) or np.iscomplexobj(raw):
             raise ValueError("metric must return a vector of finite real scores, one per trial")
         try:
             scores[i] = raw
         except (TypeError, ValueError) as exc:
             raise ValueError("metric must return finite real scores") from exc
+    if constant:
+        raise _ConstantHalf(np.array(sorted(constant)))
     if not np.all(np.isfinite(scores)):
         raise ValueError("metric must return finite real scores")
     return scores
