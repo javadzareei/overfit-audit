@@ -45,6 +45,7 @@ nav:
       - Equity curves: equity.md
   - Plans:
       - Command line and adapters: upgrades/cli-and-framework-adapters.md
+      - Auditing eval scores: upgrades/eval-scores.md
 
 theme:
   name: material
