@@ -41,8 +41,8 @@ lets through 6 to 8 of 100 in that market at every length, and at most 4.3 in th
 autocorrelation, and with similar variants it finds little search to discount. From 120 periods on, the PBO keeps the
 total below 5 %.
 
-When the variants have little in common, the DSR is much stricter than its bar says. This study does not measure the
-other side: how often real skill is missed.
+When the variants have little in common, the DSR is much stricter than its bar says. The price of that is measured
+[below](#how-often-real-skill-is-missed): how often real skill is missed.
 
 ## SPA and StepM
 
@@ -141,6 +141,59 @@ autocorrelation the default found it in 81 to 99 of 100 searches. From 120 perio
 is the false alarms that the default adds. With autocorrelated returns the loss is larger. The worst case we measured is
 55 instead of 86 of 100, with 30 periods and 50 variants. With 120 periods it is still 62 instead of 74.
 
+## How often real skill is missed
+
+The tables above only count false alarms. This one counts the other mistake: a variant with real skill that the audit
+does not notice. Each search has 50 variants. One of them has a true Sharpe ratio of 1, 1.5, 2 or 3 a year, the 49
+others have none. The search picks the variant with the highest Sharpe ratio, as a person would, and the DSR deflates
+it for all 50. A cell shows how often the skilled variant was picked and reached a DSR of 0.95, out of 5,000 searches,
+in the same six markets. `T` is the number of trading days, so 250 is a year and 2,500 ten years. A rate near 50 % is
+known to about 1.4 percentage points.
+
+| Returns | True Sharpe ratio, a year | T = 250 | T = 1250 | T = 2500 |
+| --- | --- | --- | --- | --- |
+| Independent, normal | 1 | 0.1 % | 2.8 % | 15.0 % |
+|  | 1.5 | 0.5 % | 19.9 % | 68.2 % |
+|  | 2 | 1.2 % | 58.3 % | 97.7 % |
+|  | 3 | 10.8 % | 99.0 % | 100.0 % |
+| Similar variants | 1 | 3.6 % | 24.8 % | 54.6 % |
+|  | 1.5 | 9.9 % | 60.1 % | 91.3 % |
+|  | 2 | 19.4 % | 86.8 % | 99.4 % |
+|  | 3 | 48.3 % | 99.7 % | 100.0 % |
+| Fat tails | 1 | 0.2 % | 3.0 % | 14.4 % |
+|  | 1.5 | 0.6 % | 19.5 % | 67.8 % |
+|  | 2 | 2.0 % | 58.2 % | 97.4 % |
+|  | 3 | 12.0 % | 98.6 % | 100.0 % |
+| Calm and wild phases | 1 | 0.1 % | 2.9 % | 16.6 % |
+|  | 1.5 | 0.7 % | 22.5 % | 69.6 % |
+|  | 2 | 2.9 % | 59.9 % | 96.2 % |
+|  | 3 | 19.9 % | 96.9 % | 100.0 % |
+| Autocorrelation 0.2 | 1 | 0.1 % | 2.2 % | 9.7 % |
+|  | 1.5 | 0.5 % | 13.0 % | 49.7 % |
+|  | 2 | 1.3 % | 40.0 % | 90.0 % |
+|  | 3 | 7.2 % | 92.8 % | 100.0 % |
+| Similar, autocorrelated | 1 | 3.6 % | 23.8 % | 47.4 % |
+|  | 1.5 | 9.6 % | 52.8 % | 83.5 % |
+|  | 2 | 18.2 % | 78.4 % | 97.5 % |
+|  | 3 | 42.6 % | 98.3 % | 100.0 % |
+
+**With a year of daily data and 50 variants, a real edge is nearly always missed.** Even a true Sharpe ratio of 3 a year,
+far better than most strategies, passed in only 7 to 20 of 100 searches when the variants have little in common, and in
+fewer than half when they are variants of one idea. A report that says "looks like luck" for such a table says more about
+the length of the data than about the strategy. With five years a Sharpe ratio of 2 is found in about six searches of
+ten when the variants have little in common and the returns do not repeat, with ten years in at least nine of ten in
+every market.
+
+**Variants of one idea are found more easily.** When the variants move together, the spread between their Sharpe
+ratios is small, so the DSR finds less search to discount and its bar is lower. The same lower bar is why luck passes
+the DSR more often there (above). Autocorrelated returns are the hardest case for finding skill: with five years a
+Sharpe ratio of 2 was found in four searches of ten.
+
+Two cautions. Only the DSR is counted here; SPA and PBO were not part of this study, and requiring all three bars can
+only lower the rates. And the rates hold for these simulated markets with exactly one good variant: they show how much a
+table of this size can tell, not how good any real strategy is. With no skill at all the DSR passed in 0.0 % to 7.9 % of
+these searches, close to the rates of the DSR alone on this page.
+
 ## One check is not enough
 
 - The probabilistic Sharpe ratio ignores the search. The best of 5 variants without skill passed 0.95 in 11 to 39 of 100
@@ -152,12 +205,14 @@ is the false alarms that the default adds. With autocorrelated returns the loss 
 
 [benchmarks/false_alarms.py](https://github.com/javadzareei/overfit-audit/blob/main/benchmarks/false_alarms.py) runs the study with fixed seeds, and
 [benchmarks/false_alarms.json](https://github.com/javadzareei/overfit-audit/blob/main/benchmarks/false_alarms.json) holds all rates with their intervals. The two
-comparisons are in the files next to it.
+comparisons and the power study (benchmarks/missed_skill.json) are in the files next to it. The power study took about
+10 minutes of processor time.
 
 ```bash
 python benchmarks/false_alarms.py --samples 200            # some minutes on one computer
 python benchmarks/false_alarms.py --samples 200 --blocks   # the comparison of block lengths
 python benchmarks/false_alarms.py --samples 200 --studentize   # the default against the option
+python benchmarks/false_alarms.py --samples 5000 --power   # how often real skill is missed
 ```
 
 All 4,000 samples took about 12 hours of processor time. Most of them ran on 40 rented machines with

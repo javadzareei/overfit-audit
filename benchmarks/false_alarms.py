@@ -6,8 +6,9 @@ A check with a bar of 5% should pass in about 5% of the samples. A small version
     python benchmarks/false_alarms.py --samples 200
 
 ``benchmarks/false_alarms_modal.py`` runs the full grid on many machines. With ``--blocks`` the
-script compares block lengths for the Reality Check and the SPA test instead, and with
-``--studentize`` the two ways to divide the resampled means of the SPA test.
+script compares block lengths for the Reality Check and the SPA test instead, with
+``--studentize`` the two ways to divide the resampled means of the SPA test, and with ``--power``
+the other side: how often a variant with real skill is picked and passes the DSR bar.
 """
 
 from __future__ import annotations
@@ -27,12 +28,17 @@ from scipy.stats import binomtest
 
 from overfit_audit import __version__, audit
 from overfit_audit.bootstrap import reality_check, spa
+from overfit_audit.sharpe import deflated_sharpe_ratio
 
 N_OBS = (30, 60, 120, 250, 1000)
 N_TRIALS = (5, 50)
 VOLATILITY = 0.01
 P_BAR, DSR_BAR, PBO_BAR = 0.05, 0.95, 0.50
 BLOCKS = (None, 5.0, 10.0, 20.0)  # None: the automatic length
+POWER_OBS = (250, 1250, 2500)  # one, five and ten years of trading days
+POWER_TRIALS = 50
+POWER_SHARPE = (0.0, 1.0, 1.5, 2.0, 3.0)  # true Sharpe ratio of the skilled variant, per year
+PERIODS_PER_YEAR = 252
 
 _Market = Callable[[np.random.Generator, int, int], np.ndarray]
 
@@ -175,6 +181,66 @@ def count_studentize(
     return cell, hits
 
 
+def _power_returns(market: str, n_obs: int, sample: int) -> np.ndarray:
+    # A study of its own: other seeds than the false alarms, the same seeds for every Sharpe ratio.
+    key = (list(MARKETS).index(market), n_obs, sample)
+    rng = np.random.default_rng(np.random.SeedSequence(20261226, spawn_key=key))
+    return VOLATILITY * MARKETS[market](rng, n_obs, POWER_TRIALS)
+
+
+def count_power(job: tuple[tuple[str, int], range]) -> tuple[tuple[str, int], Counter[str]]:
+    """Count how often a variant with real skill is picked and reaches a DSR of 0.95.
+
+    Variant 0 gets a true Sharpe ratio of each size in ``POWER_SHARPE``, the other variants keep
+    none. The search picks the variant with the highest Sharpe ratio, and the DSR deflates it for
+    all ``POWER_TRIALS`` variants, as ``audit`` does. Every market has a variance near 1 before
+    the scaling, so a mean of ``sharpe / sqrt(252)`` standard deviations gives that Sharpe ratio.
+    With a Sharpe ratio of 0 nobody has skill, and ``"0, passes"`` is the false alarm rate.
+    """
+    cell, samples = job
+    hits: Counter[str] = Counter(samples=len(samples))
+    for sample in samples:
+        luck = _power_returns(*cell, sample)
+        for sharpe in POWER_SHARPE:
+            returns = luck.copy()
+            returns[:, 0] += sharpe / np.sqrt(PERIODS_PER_YEAR) * VOLATILITY
+            sharpes = returns.mean(axis=0) / returns.std(axis=0, ddof=1)
+            best = int(np.argmax(sharpes))
+            dsr = deflated_sharpe_ratio(
+                returns[:, best], n_trials=POWER_TRIALS, trial_sharpes=sharpes
+            ).probability
+            passes = dsr >= DSR_BAR
+            hits[f"{sharpe:g}, passes"] += passes
+            hits[f"{sharpe:g}, skilled passes"] += passes and best == 0
+    return cell, hits
+
+
+def power_jobs(samples: int, batch: int) -> list[tuple[tuple[str, int], range]]:
+    """Split the grid of the power study into batches."""
+    return [
+        ((market, n_obs), range(start, min(start + batch, samples)))
+        for market in MARKETS
+        for n_obs in POWER_OBS
+        for start in range(0, samples, batch)
+    ]
+
+
+def power_summary(results: Iterable[tuple[tuple[str, int], Counter[str]]]) -> dict[str, object]:
+    """Add up the batches of ``count_power`` and give each rate with its exact 95% interval."""
+    totals: dict[tuple[str, int], Counter[str]] = {}
+    for cell, hits in results:
+        totals.setdefault(cell, Counter()).update(hits)
+    rows = []
+    for (market, n_obs), hits in totals.items():
+        row: dict[str, object] = {"market": market, "n_obs": n_obs, "n_trials": POWER_TRIALS}
+        row["samples"] = n = hits["samples"]
+        for name in sorted(k for k in hits if k != "samples"):
+            interval = binomtest(hits[name], n).proportion_ci(0.95, method="exact")
+            row[name] = [round(hits[name] / n, 4), round(interval.low, 4), round(interval.high, 4)]
+        rows.append(row)
+    return {"overfit_audit": __version__, "rows": rows}
+
+
 def grid() -> list[tuple[str, int, int]]:
     """Return every combination of market, length and number of trials."""
     return list(itertools.product(MARKETS, N_OBS, N_TRIALS))
@@ -240,12 +306,15 @@ def main() -> None:
     study = parser.add_mutually_exclusive_group()
     study.add_argument("--blocks", action="store_true", help="compare block lengths instead")
     study.add_argument("--studentize", action="store_true", help="compare the two SPA versions")
+    study.add_argument("--power", action="store_true", help="how often real skill is found")
     args = parser.parse_args()
     with ProcessPoolExecutor(os.cpu_count()) as pool:
         if args.blocks:
             result = compare(pool.map(count_blocks, block_jobs(args.samples, 20)))
         elif args.studentize:
             result = compare(pool.map(count_studentize, jobs(args.samples, 20)))
+        elif args.power:
+            result = power_summary(pool.map(count_power, power_jobs(args.samples, 50)))
         else:
             result = collect(pool.map(_job, jobs(args.samples, 20)))
     json.dump(result, sys.stdout, indent=1)

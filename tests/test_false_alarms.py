@@ -71,3 +71,36 @@ def test_the_page_shows_the_rates_with_every_resample_studentized() -> None:
         for n_obs in (30, 60, 120, 250)
     ]
     assert re.findall(r"(\d+\.\d) %(?= \|)", section) == expected
+
+
+def test_the_power_study_runs_and_its_batches_add_up() -> None:
+    study = _script()
+    for market in study.MARKETS:
+        whole = study.count_power(((market, 250), range(4)))[1]
+        halves = [study.count_power(((market, 250), half))[1] for half in (range(2), range(2, 4))]
+        assert whole["samples"] == 4
+        assert halves[0] + halves[1] == +whole
+        for sharpe in study.POWER_SHARPE:
+            assert whole[f"{sharpe:g}, skilled passes"] <= whole[f"{sharpe:g}, passes"]
+
+
+def test_the_page_shows_how_often_skill_is_missed() -> None:
+    rows = json.loads((ROOT / "benchmarks/missed_skill.json").read_text(encoding="utf-8"))["rows"]
+    page = (ROOT / "docs/false-alarms.md").read_text(encoding="utf-8")
+    section = page.split("## How often real skill is missed", 1)[1].split("\n## ", 1)[0]
+    by_cell = {(row["market"], row["n_obs"]): row for row in rows}
+    expected = [
+        f"{100 * by_cell[(market, n_obs)][f'{sharpe}, skilled passes'][0]:.1f}"
+        for market in dict.fromkeys(row["market"] for row in rows)
+        for sharpe in ("1", "1.5", "2", "3")
+        for n_obs in (250, 1250, 2500)
+    ]
+    assert re.findall(r"(\d+\.\d) %(?= \|)", section) == expected
+    for market in dict.fromkeys(row["market"] for row in rows):
+        for n_obs in (250, 1250, 2500):
+            rates = [
+                by_cell[(market, n_obs)][f"{s}, skilled passes"][0] for s in ("1", "1.5", "2", "3")
+            ]
+            assert rates == sorted(rates), "more skill must never be found less often"
+    luck = [row["0, passes"][0] for row in rows]
+    assert f"{100 * min(luck):.1f} % to {100 * max(luck):.1f} %" in section
