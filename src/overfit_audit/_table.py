@@ -239,7 +239,11 @@ def _looks_like_dates(column: pd.Series) -> bool:
 def _is_row_counter(column: pd.Series) -> bool:
     if not _COUNTER_NAME.fullmatch(str(column.name).strip()):
         return False
-    return pd.api.types.is_integer_dtype(column) and bool(np.all(np.abs(np.diff(column)) == 1))
+    return (
+        len(column) >= 2
+        and pd.api.types.is_numeric_dtype(column)
+        and bool(np.all(np.diff(column) == 1) or np.all(np.diff(column) == -1))
+    )
 
 
 def _check_strategies(
@@ -413,12 +417,12 @@ def read_returns(
     frame, labels, order = _split_index(frame, index_col)
     if not frame.shape[1]:
         raise ValueError("there is no column of returns next to the date column")
-    if not all_strategies:
-        frame, left_out = _check_strategies(frame, labels, index_col)
-        notes += left_out
     frame, percent = _to_numbers(frame, decimal)
     if percent:
         notes.append("Percent signs were read as hundredths.")
+    if not all_strategies:
+        frame, left_out = _check_strategies(frame, labels, index_col)
+        notes += left_out
 
     rows = (
         [f"row {i + 1}" for i in range(len(frame))]

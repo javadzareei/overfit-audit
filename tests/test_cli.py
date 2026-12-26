@@ -349,6 +349,25 @@ def test_dates_out_of_order_or_repeated_are_not_audited(
         read_returns(path, index_col="trade_date")
 
 
+def test_decimal_comma_dates_are_not_audited(tmp_path: Path) -> None:
+    """A numeric date written with decimal commas becomes text, so the check ran too late."""
+    frame = equity()
+    seconds = 1_700_000_000.5 + 60 * np.arange(120)
+    frame.insert(0, "ts", [f"{s:.1f}".replace(".", ",") for s in seconds])
+    path = save(frame, tmp_path, index=False, sep=";", decimal=",")
+    with pytest.raises(ValueError, match="'ts' looks like dates"):
+        read_returns(path)
+
+
+def test_oscillating_index_column_is_not_dropped(tmp_path: Path, capsys) -> None:
+    """A column named 'index' that steps by one in both directions is not a row counter."""
+    frame = noise().reset_index()
+    frame.insert(1, "index", np.tile([0, 1], len(frame) // 2 + 1)[: len(frame)])
+    table = read_returns(save(frame, tmp_path, index=False))
+    assert "index" in table.returns.columns
+    assert "A column that only counts the rows was left out." not in table.notes
+
+
 def test_dates_behind_the_row_numbers_of_pandas(tmp_path: Path) -> None:
     frame = equity()
     frame.insert(0, "open time", DATE_COLUMNS["Unix milliseconds"])
