@@ -10,9 +10,16 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+import pandas as pd
 from numpy.typing import ArrayLike, NDArray
 
-__all__ = ["as_p_values_1d", "as_returns_1d", "as_returns_2d", "looks_like_levels"]
+__all__ = [
+    "as_p_values_1d",
+    "as_returns_1d",
+    "as_returns_2d",
+    "looks_like_levels",
+    "refuse_disorder",
+]
 
 
 # Relative to the mean so changing return units does not change the decision.
@@ -97,3 +104,31 @@ def looks_like_levels(values: np.ndarray) -> bool:
     centred = values - values.mean()
     total = float(centred @ centred)
     return total > 0 and float(centred[1:] @ centred[:-1]) / total > 0.75
+
+
+def refuse_disorder(returns: Any) -> None:
+    """Refuse a pandas input whose time index has repeated labels or is out of order.
+
+    ``audit``, ``cscv``, ``reality_check``, ``spa`` and ``stepm`` need rows in
+    order of time, oldest first. Shuffled rows destroy the autocorrelation that
+    the block bootstrap keeps, and repeated dates make the sample look longer
+    than it is. Only a ``DatetimeIndex`` or ``PeriodIndex`` is checked: other
+    labels, such as trade numbers after a ``groupby``, say nothing about time,
+    and NumPy arrays carry no dates.
+    """
+    if not isinstance(returns, (pd.Series, pd.DataFrame)):
+        return
+    index = returns.index
+    if not isinstance(index, (pd.DatetimeIndex, pd.PeriodIndex)) or index.isna().any():
+        return
+    if not index.is_unique:
+        raise ValueError(
+            "the index has repeated dates, which makes the sample look longer than it is; "
+            "add up the rows of one day (groupby(level=0).sum() for returns) or drop the "
+            "repeats before calling"
+        )
+    if len(index) > 1 and not index.is_monotonic_increasing:
+        raise ValueError(
+            "rows must be in time order, oldest first; sort the input with "
+            "returns.sort_index() before calling"
+        )
