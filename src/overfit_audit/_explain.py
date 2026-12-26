@@ -42,9 +42,9 @@ def _fill(text: str, first: str = "", rest: str = "") -> str:
     )
 
 
-def _percent(share: float) -> str:
-    """Whole percent, but never a rounded 0% or 100% for something in between."""
-    if 0.0 < share < 0.01:
+def _percent(share: float, *, exact_zero: bool = True) -> str:
+    """Reserve 0% for exact counts, such as the fraction of overfit splits."""
+    if share < 0.01 and (share > 0.0 or not exact_zero):
         return "less than 1%"
     if 0.99 < share < 1.0:
         return "more than 99%"
@@ -211,7 +211,7 @@ def explain(report: AuditReport, *, periods_per_year: float | None = None) -> st
             _fill(
                 f"SPA (Hansen's test). If {subject} better than the benchmark (a return of 0 "
                 "unless you set another), a result at least this good would still come up in "
-                f"{_percent(spa_p)} of cases."
+                f"{_percent(spa_p, exact_zero=False)} of cases."
                 + (
                     ' SPA and StepM used the more careful studentize="resample" here.'
                     if report.studentize == "resample"
