@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from importlib.resources import files
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,10 @@ import pytest
 tomllib = pytest.importorskip("tomllib")
 
 PYPROJECT = Path(__file__).resolve().parent.parent / "pyproject.toml"
+
+
+def test_package_includes_typing_marker() -> None:
+    assert files("overfit_audit").joinpath("py.typed").is_file()
 
 
 def test_sdist_excludes_development_files() -> None:
