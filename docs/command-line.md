@@ -108,7 +108,7 @@ The text then shows each check with the usual bar and explains it. The bars are 
 | `--values returns` or `--values equity` | What the numbers are |
 | `--index-col NAME` | Name of the date column, if it is not the first one |
 | `--drop-flat` | Leave out columns that never change, such as variants that never traded |
-| `--periods-per-year P` | Also show Sharpe ratios per year: 252 for trading days, 365 for crypto days, 12 for months |
+| `--periods-per-year P` | Also show Sharpe ratios per year: 252 for trading days, 365 for crypto days, 12 for months . If the dates in the file have a very different number of rows a year, a note says so; the yearly figures still use P|
 | `--n-boot N`, `--pbo-blocks N`, `--seed N` | As in [`audit()`](report.md) |
 | `--studentize resample` | Makes SPA and StepM more careful in short histories, at about twice their run time; as `studentize` in [`audit()`](report.md) |
 | `--markdown` | The table with all numbers |

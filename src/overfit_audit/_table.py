@@ -42,6 +42,18 @@ class ReturnsTable:
     first: str | None = None
     last: str | None = None
     notes: list[str] = field(default_factory=list)
+    rows_per_year: float | None = None
+
+
+def _rows_per_year(order: pd.Series | None) -> float | None:
+    """Estimate rows per year from the dates, or None when that is not possible."""
+    if order is None or not pd.api.types.is_datetime64_any_dtype(order):
+        return None
+    seconds = abs((order.iloc[-1] - order.iloc[0]).total_seconds())
+    if seconds < 90 * 24 * 60 * 60:
+        return None
+    years = seconds / (365.25 * 24 * 60 * 60)
+    return (len(order) - 1) / years
 
 
 def _names(labels: Sequence[object], limit: int = 5) -> str:
@@ -378,4 +390,5 @@ def read_returns(
         first=rows[0] if has_labels else None,
         last=rows[-1] if has_labels else None,
         notes=notes,
+        rows_per_year=_rows_per_year(order),
     )
