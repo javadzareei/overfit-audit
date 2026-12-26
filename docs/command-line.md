@@ -150,7 +150,7 @@ The bars are those of the text above, and you can move them:
 | `--max-pbo X` | the PBO is X or more | 0.5 |
 | `--max-spa-p X` | the SPA p-value is X or more | 0.05 |
 | `--max-rc-p X` | the p-value of White's Reality Check is X or more | not checked |
-| `--allow-skipped-pbo` | | A PBO that was skipped for lack of rows fails |
+| `--allow-skipped-pbo` | | A PBO that was skipped fails: for lack of rows, or because a variant is constant in one half |
 | `--allow-small-sample` | | Fewer than 30 rows fail |
 
 When the file does not hold every variant you tried, only the DSR decides, because the other checks would look better

@@ -10,7 +10,14 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING
 
-from overfit_audit._explain import DSR_BAR, P_VALUE_BAR, PBO_BAR, _p_value, _score
+from overfit_audit._explain import (
+    DSR_BAR,
+    P_VALUE_BAR,
+    PBO_BAR,
+    _constant_half_names,
+    _p_value,
+    _score,
+)
 
 if TYPE_CHECKING:
     from overfit_audit.report import AuditReport
@@ -47,7 +54,15 @@ def missed_bars(
         return reasons
     if report.n_trials > 1:
         if report.pbo is None:
-            if not allow_skipped_pbo:
+            names = _constant_half_names(report.pbo_note)
+            if allow_skipped_pbo:
+                pass
+            elif names is not None:
+                reasons.append(
+                    f"PBO was skipped, because {names} did not vary in one half of its rows "
+                    "(--allow-skipped-pbo)"
+                )
+            else:
                 reasons.append(
                     f"PBO was skipped, because {report.n_obs} rows are too few for its blocks "
                     "(--pbo-blocks, --allow-skipped-pbo)"

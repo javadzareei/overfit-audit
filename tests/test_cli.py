@@ -628,6 +628,20 @@ def test_strict_does_not_pass_a_skipped_pbo(
     assert verdict(capsys, strong(), tmp_path, *blocks, "--allow-skipped-pbo")[0] == 0
 
 
+def test_strict_names_a_variant_that_is_constant_in_a_half(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    frame = strong()
+    frame.iloc[:300, 4] = 0.0  # rule_4 starts to trade halfway through
+    code, line = verdict(capsys, frame, tmp_path)
+    assert code == 1
+    assert line == (
+        "overfit-audit: FAIL: PBO was skipped, because 'rule_4' did not vary in one half of its "
+        "rows (--allow-skipped-pbo)"
+    )
+    assert verdict(capsys, frame, tmp_path, "--allow-skipped-pbo")[0] == 0
+
+
 def test_strict_does_not_pass_a_small_sample(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
