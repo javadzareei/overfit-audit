@@ -14,7 +14,7 @@ from numpy.typing import ArrayLike
 from scipy.signal import correlate
 
 from overfit_audit._resample import _index_batches, as_rng, stationary_bootstrap_indices
-from overfit_audit._validation import as_returns_1d, as_returns_2d
+from overfit_audit._validation import as_returns_1d, as_returns_2d, refuse_disorder
 
 __all__ = [
     "RealityCheckResult",
@@ -477,6 +477,7 @@ def _prepare(
     n_boot: int,
     mean_block: float | None,
 ) -> tuple[np.ndarray, np.ndarray, float, list[Hashable]]:
+    refuse_disorder(returns)
     values = as_returns_2d(returns)
     if np.any(np.all(values == values[0], axis=0)):
         raise ValueError(

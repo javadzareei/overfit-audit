@@ -43,7 +43,7 @@ from overfit_audit._explain import explain
 from overfit_audit._json import _json_float
 from overfit_audit._resample import as_rng
 from overfit_audit._table import _names
-from overfit_audit._validation import as_returns_2d, looks_like_levels
+from overfit_audit._validation import as_returns_2d, looks_like_levels, refuse_disorder
 from overfit_audit.bootstrap import (
     RealityCheckResult,
     SPAResult,
@@ -666,7 +666,9 @@ def audit(
         ``"resample"``, a column looks like account values and ``values``
         is not ``"returns"``, ``n_trials < N``, ``pbo_blocks`` is not an even
         integer >= 4, ``selected`` does not match any trial, or the full-search
-        Sharpe variance is omitted when ``n_trials > N``.
+        Sharpe variance is omitted when ``n_trials > N``. A pandas input with
+        a ``DatetimeIndex`` or ``PeriodIndex`` whose labels repeat or are not
+        in rising order is refused as well.
 
     Notes
     -----
@@ -720,6 +722,7 @@ def audit(
     if not isinstance(studentize, str) or studentize not in ("sample", "resample"):
         raise ValueError(f'studentize must be "sample" or "resample", got {studentize!r}')
 
+    refuse_disorder(returns)
     matrix = as_returns_2d(returns, min_obs=3)
     n_obs, n_cols = matrix.shape
     if values is None:

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `audit()`, `cscv()`, `reality_check()`, `spa()` and `stepm()` now refuse a pandas input whose
+  `DatetimeIndex` or `PeriodIndex` has repeated labels or is not in rising order, with a message
+  that says what to fix (`returns.sort_index()`, or add up the rows of one day). Rows out of time
+  order change the p-values of the block bootstrap, and repeated dates make the sample look longer
+  than it is. Other index labels, such as trade numbers after a `groupby`, are not checked, and
+  NumPy arrays stay as they are.
+
 ## [0.8.0] - 2026-12-24
 
 You can now see how often luck passes each check, make the SPA and StepM tests much harder to fool in short histories,
