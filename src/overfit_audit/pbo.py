@@ -15,7 +15,7 @@ from numpy.typing import ArrayLike
 
 from overfit_audit._validation import SHARPE_REL_TOL, as_returns_2d
 
-__all__ = ["PBOResult", "cscv"]
+__all__ = ["ConstantHalfError", "PBOResult", "cscv"]
 
 _Metric = Callable[[np.ndarray], np.ndarray]
 
@@ -30,6 +30,33 @@ def _json_label(label: Hashable) -> Any:
     if isinstance(label, (float, np.floating)) and isfinite(label):
         return float(label)
     return str(label)
+
+
+class ConstantHalfError(ValueError):
+    """A trial is constant in a CSCV half-sample, so its Sharpe ratio does not exist there.
+
+    Raised by :func:`cscv` with the Sharpe metric. ``trials`` names every such trial, in column
+    order. A trial whose returns are 0 outside a few short trades is the usual case.
+    """
+
+    def __init__(self, trials: list[Hashable]) -> None:
+        self.trials = list(trials)
+        shown = ", ".join(repr(str(name)) for name in self.trials[:5])
+        more = f" and {len(self.trials) - 5} more" if len(self.trials) > 5 else ""
+        super().__init__(
+            f"a trial is constant in a CSCV half-sample ({shown}{more}); reduce n_blocks or "
+            "provide returns with nonzero sample standard deviation in every half"
+        )
+
+
+class _ConstantHalf(ValueError):
+    # Raised by the Sharpe scorer with the positions of the constant trials; cscv() names them.
+    def __init__(self, positions: np.ndarray) -> None:
+        self.positions = positions
+        super().__init__(
+            "a trial is constant in a CSCV half-sample; reduce n_blocks or "
+            "provide returns with nonzero sample standard deviation in every half"
+        )
 
 
 @dataclass(frozen=True)
@@ -114,11 +141,9 @@ def _sharpe_scorer(blocks: np.ndarray) -> Callable[[np.ndarray], np.ndarray]:
         sum_squares = block_squared_deviations[groups].sum(axis=1)
         sum_squares += rows_per_block * np.einsum("ijk,ijk->ik", block_means, block_means)
         sample_sd = np.sqrt(sum_squares) / np.sqrt(rows_per_block * groups.shape[1] - 1)
-        if np.any(sample_sd <= SHARPE_REL_TOL * np.abs(base + mean)):
-            raise ValueError(
-                "a trial is constant in a CSCV half-sample; reduce n_blocks or "
-                "provide returns with nonzero sample standard deviation in every half"
-            )
+        constant = sample_sd <= SHARPE_REL_TOL * np.abs(base + mean)
+        if np.any(constant):
+            raise _ConstantHalf(np.flatnonzero(constant.any(axis=0)))
         return (base + mean) / sample_sd
 
     return score
@@ -233,8 +258,10 @@ def cscv(
     Raises
     ------
     ValueError
-        If inputs or metric scores are invalid, a trial is constant, or a
-        half-sample has zero variance when using Sharpe.
+        If inputs or metric scores are invalid, or a trial is constant.
+    ConstantHalfError
+        A subclass of ``ValueError``, when a trial is constant in a half-sample
+        with the Sharpe metric. Its ``trials`` names every such trial.
 
     References
     ----------
@@ -282,6 +309,7 @@ def cscv(
     logits = np.empty(n_splits)
 
     batch_size = 128
+    constant: set[int] = set()
     for start in range(0, n_splits, batch_size):
         groups = np.asarray(list(islice(choices, batch_size)))
         rows = np.arange(len(groups))
@@ -289,8 +317,17 @@ def cscv(
         held_out[rows[:, None], groups] = False
         complements = np.nonzero(held_out)[1].reshape(groups.shape)
 
-        is_scores = score(groups)
-        oos_scores = score(complements)
+        try:
+            is_scores = score(groups)
+        except _ConstantHalf as exc:
+            constant.update(exc.positions.tolist())
+        try:
+            oos_scores = score(complements)
+        except _ConstantHalf as exc:
+            constant.update(exc.positions.tolist())
+        if constant:
+            # Go on only to find every constant trial, so that the message names all of them.
+            continue
         winners = np.argmax(is_scores, axis=1)
         selected_oos = oos_scores[rows, winners]
         n_lower = np.count_nonzero(oos_scores < selected_oos[:, None], axis=1)
@@ -303,12 +340,14 @@ def cscv(
         oos_perf[batch] = selected_oos
         logits[batch] = np.log(rank / (n_trials + 1 - rank))
 
-    slope, intercept = _degradation(is_perf, oos_perf)
     trial_names = (
         returns.columns.tolist()
         if isinstance(returns, pd.DataFrame)
         else [f"trial_{i}" for i in range(n_trials)]
     )
+    if constant:
+        raise ConstantHalfError([trial_names[i] for i in sorted(constant)])
+    slope, intercept = _degradation(is_perf, oos_perf)
     return PBOResult(
         pbo=float(np.mean(logits <= 0)),
         logits=logits,

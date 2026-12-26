@@ -39,7 +39,7 @@ import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike
 
-from overfit_audit._explain import explain
+from overfit_audit._explain import _constant_half_note, explain
 from overfit_audit._json import _json_float
 from overfit_audit._resample import as_rng
 from overfit_audit._table import _names
@@ -53,7 +53,7 @@ from overfit_audit.bootstrap import (
     stepm,
 )
 from overfit_audit.concentration import ProfitConcentration, profit_concentration
-from overfit_audit.pbo import PBOResult, cscv
+from overfit_audit.pbo import ConstantHalfError, PBOResult, cscv
 from overfit_audit.sharpe import (
     DeflatedSharpe,
     SharpeDifference,
@@ -788,7 +788,11 @@ def audit(
             )
         pbo_note = f"PBO skipped: {'; '.join(reasons)}."
     else:
-        pbo_result = cscv(returns, n_blocks=pbo_blocks_int)
+        try:
+            pbo_result = cscv(returns, n_blocks=pbo_blocks_int)
+        except ConstantHalfError as exc:
+            # One sparse variant must not cost the whole audit; the other tests still work.
+            pbo_note = _constant_half_note([str(name) for name in exc.trials])
 
     rng = as_rng(seed)
     rc_result = reality_check(returns, benchmark=benchmark, n_boot=n_boot, seed=rng)

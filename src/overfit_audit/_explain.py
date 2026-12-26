@@ -21,6 +21,28 @@ PBO_BAR = 0.50
 P_VALUE_BAR = 0.05
 _WIDTH = 88
 
+# audit() writes this into pbo_note when PBO is skipped because a variant is constant in a half;
+# explain() and --strict tell that reason apart from too few rows by it.
+_CONSTANT_HALF = "did not vary in at least one half of the rows that PBO compares"
+_SKIPPED = "PBO skipped: "
+
+
+def _constant_half_names(note: str | None) -> str | None:
+    """Return the quoted names in a PBO note for a constant half, or ``None`` for another note."""
+    if note is None or not note.startswith(_SKIPPED) or f" {_CONSTANT_HALF}" not in note:
+        return None
+    return note[len(_SKIPPED) : note.index(f" {_CONSTANT_HALF}")]
+
+
+def _constant_half_note(names: list[str]) -> str:
+    shown = ", ".join(repr(name) for name in names[:5])
+    more = f" and {len(names) - 5} more" if len(names) > 5 else ""
+    return (
+        f"{_SKIPPED}{shown}{more} {_CONSTANT_HALF}, for example with no trades there, so no "
+        "Sharpe ratio exists for that half."
+    )
+
+
 LIMITS = (
     "It does not predict or guarantee future results. Meeting every bar means that luck in the "
     "search is an unlikely explanation, not that the strategy will make money.",
@@ -191,6 +213,18 @@ def explain(report: AuditReport, *, periods_per_year: float | None = None) -> st
                 f"in {pbo.n_splits} ways. The winner of one half ended in the lower half of the "
                 f"ranking on the other in {_percent(pbo.pbo)} of them. When the ranking is pure "
                 "luck, that is about 50%.",
+                "- ",
+                "  ",
+            )
+        )
+    elif compares_variants and _constant_half_names(report.pbo_note) is not None:
+        lines.append(
+            _fill(
+                "PBO (probability of backtest overfitting) was skipped, because "
+                f"{_constant_half_names(report.pbo_note)} did not vary in one half of the rows "
+                "that it compares, for example with no trades there. A Sharpe ratio does not "
+                "exist for that half. Fewer blocks often do not help. DSR, SPA and StepM still "
+                "count every variant.",
                 "- ",
                 "  ",
             )

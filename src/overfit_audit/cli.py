@@ -206,7 +206,7 @@ def _parser() -> argparse.ArgumentParser:
         "--allow-skipped-pbo",
         action="store_const",
         const=True,
-        help="do not fail when there are too few rows for PBO",
+        help="do not fail when PBO was skipped: too few rows, or a variant constant in a half",
     )
     gate.add_argument(
         "--allow-small-sample",

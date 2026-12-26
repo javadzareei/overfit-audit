@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from overfit_audit.pbo import _purged_sample, cscv
+from overfit_audit.pbo import ConstantHalfError, _purged_sample, cscv
 
 
 def _mean(sample: np.ndarray) -> np.ndarray:
@@ -216,3 +216,28 @@ def test_cscv_break_even_is_not_an_out_of_sample_loss() -> None:
     returns = np.array([[1, -3], [0, -2], [0, -2], [-1, -3]], dtype=float)
     result = cscv(returns, n_blocks=4, metric=_mean)
     assert result.prob_oos_loss == 2 / 6
+
+
+def _late_starter(n_obs: int = 640) -> pd.DataFrame:
+    frame = pd.DataFrame(
+        np.random.default_rng(0).normal(0, 0.01, (n_obs, 5)), columns=list("abcde")
+    )
+    frame.loc[: n_obs // 2 + 9, "e"] = 0.0  # e starts to trade after half of the rows
+    return frame
+
+
+@pytest.mark.parametrize("purge", [0, 2])
+def test_cscv_names_every_trial_that_is_constant_in_a_half(purge: int) -> None:
+    frame = _late_starter()
+    frame.loc[:400, "b"] = 0.0
+    with pytest.raises(ConstantHalfError, match="constant in a CSCV half-sample") as caught:
+        cscv(frame, n_blocks=16, purge=purge)
+    assert caught.value.trials == ["b", "e"]
+    assert "('b', 'e')" in str(caught.value)
+    assert isinstance(caught.value, ValueError)
+
+
+def test_cscv_names_unlabelled_trials_by_position() -> None:
+    with pytest.raises(ConstantHalfError) as caught:
+        cscv(_late_starter().to_numpy(), n_blocks=8)
+    assert caught.value.trials == ["trial_4"]
