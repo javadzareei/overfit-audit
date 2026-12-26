@@ -153,6 +153,16 @@ def test_walk_forward_accepts_bool_anchored(anchored: bool) -> None:
     assert wf.anchored is bool(anchored)
 
 
+def test_walk_forward_identifies_the_fold_emptied_by_labels() -> None:
+    ends = np.arange(15)
+    ends[5:10] = 10
+    folds = WalkForward(5, 5).split(np.zeros(15), label_end=ends)
+    train, _ = next(folds)
+    np.testing.assert_array_equal(train, np.arange(5))
+    with pytest.raises(ValueError, match="fold 2.*label_end.*no training rows"):
+        next(folds)
+
+
 def _overlapping_label_ends(n_obs: int, seed: int) -> np.ndarray:
     rng = np.random.default_rng(seed)
     rows = np.arange(n_obs)
