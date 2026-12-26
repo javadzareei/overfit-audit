@@ -30,6 +30,14 @@ Values = Literal["returns", "equity"]
 _INDEX_NAMES = frozenset(
     {"", "date", "datetime", "day", "index", "month", "period", "time", "timestamp", "year"}
 )
+# Names that say what a column of whole numbers is, wherever it stands. "index" and "period" are
+# not here: next to a date column they can be a market index or a strategy.
+_DATE_NAMES = _INDEX_NAMES - {"", "index", "period"}
+# What pandas and spreadsheets call a column that only counts the rows.
+_COUNTER_NAME = re.compile(r"(index|unnamed: \d+)?", re.IGNORECASE)
+# 1990 to 2100 in Unix seconds, and 1970 to 2100 in the day numbers of a spreadsheet.
+_UNIX_SECONDS = (631_152_000, 4_102_444_800)
+_SHEET_DAYS = (25_569, 73_051)
 _DATE_LIKE = re.compile(r"\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}")
 _YEAR_FIRST = r"\s*\d{4}"
 
@@ -190,6 +198,87 @@ def _as_dates(column: pd.Series) -> pd.Series | None:
     return best
 
 
+def _within(numbers: np.ndarray, limits: tuple[int, int], unit: int = 1) -> bool:
+    return bool(limits[0] * unit <= numbers.min() and numbers.max() < limits[1] * unit)
+
+
+def _looks_like_dates(column: pd.Series) -> bool:
+    """Say whether a column of numbers holds dates, times or row numbers.
+
+    Whole numbers that rise (or fall) in every single row do, whatever they count: days as
+    ``20240102``, Unix seconds, bars. Returns go up and down, and an account in whole units
+    rests or loses now and then. Dates that are out of order or repeated are only recognised
+    as ``20240102`` or as Unix time in full minutes.
+    """
+    if pd.api.types.is_bool_dtype(column) or not pd.api.types.is_numeric_dtype(column):
+        return False
+    numbers = column.dropna().to_numpy()
+    if len(numbers) < 3 or not np.isfinite(numbers).all() or np.abs(numbers).max() >= 2.0**62:
+        return False
+    whole = bool(np.all(numbers % 1 == 0))
+    numbers = numbers.astype(np.int64 if whole else np.float64)
+    steps = np.diff(numbers)
+    one_way = bool(np.all(steps > 0) or np.all(steps < 0))
+    units = [1, 10**3, 10**6, 10**9]  # Unix time in seconds down to nanoseconds
+    if not whole:
+        clock = any(_within(numbers, _UNIX_SECONDS, unit) for unit in units)
+        return one_way and (clock or _within(numbers, _SHEET_DAYS))
+    if one_way or str(column.name).strip().lower() in _DATE_NAMES:
+        return True
+    if _within(numbers, (19_000_101, 21_010_101)):
+        days = pd.to_datetime(pd.Series(numbers).astype(str), format="%Y%m%d", errors="coerce")
+        return bool(days.notna().all())
+    # An account of a billion in whole units is possible. It does not move by full minutes only.
+    distinct = len(np.unique(numbers))
+    return distinct >= max(3, len(numbers) / 2) and any(
+        _within(numbers, _UNIX_SECONDS, unit) and np.all((numbers - numbers[0]) % (60 * unit) == 0)
+        for unit in units
+    )
+
+
+def _is_row_counter(column: pd.Series) -> bool:
+    if not _COUNTER_NAME.fullmatch(str(column.name).strip()):
+        return False
+    return (
+        len(column) >= 2
+        and pd.api.types.is_numeric_dtype(column)
+        and bool(np.all(np.diff(column) == 1) or np.all(np.diff(column) == -1))
+    )
+
+
+def _check_strategies(
+    frame: pd.DataFrame, labels: pd.Series | None, index_col: str | None
+) -> tuple[pd.DataFrame, list[str]]:
+    """Refuse a column of dates among the strategies, and leave out one that counts the rows.
+
+    A date column that counts as a strategy is one try too many, and as an account that never
+    falls it wins the search. The audit would then praise the calendar.
+    """
+    notes: list[str] = []
+    if index_col is not None:
+        counters = [name for name in frame.columns if _is_row_counter(frame[name])]
+        if counters and len(counters) < frame.shape[1]:
+            frame = frame.drop(columns=counters)
+            notes.append("A column that only counts the rows was left out.")
+    dates = [name for name in frame.columns if _looks_like_dates(frame[name])]
+    # Without another column there is nothing that this one could be the dates of.
+    if not dates or (labels is None and frame.shape[1] == 1):
+        return frame, notes
+    name = str(dates[0])
+    if index_col is not None or (labels is not None and str(labels.name).strip() != ""):
+        fix = "Take it out of the file"
+    else:
+        shown = f'"{name}"' if re.search(r"[^\w.-]", name) else name
+        fix = (
+            "If it is the date column, make it the first column and call it 'date', or add "
+            f"--index-col {shown} on the command line"
+        )
+    raise ValueError(
+        f"the column {name!r} looks like dates or row numbers, not like a strategy. {fix}. If it "
+        "really is a strategy, add --all-strategies"
+    )
+
+
 def _split_index(
     frame: pd.DataFrame, index_col: str | None
 ) -> tuple[pd.DataFrame, pd.Series | None, pd.Series | None]:
@@ -301,6 +390,7 @@ def read_returns(
     index_col: str | None = None,
     values: Values | None = None,
     drop_flat: bool = False,
+    all_strategies: bool = False,
 ) -> ReturnsTable:
     """Read a CSV file into a ``T x N`` table of returns, oldest row first.
 
@@ -310,13 +400,17 @@ def read_returns(
         File name, or ``-`` for standard input.
     index_col : str, optional
         Name of the date or time column. By default the first column is used when
-        it holds dates, has no name, or is called something like ``date``.
+        it holds dates, has no name, or is called something like ``date``. A column
+        that looks like dates and is not used as such is refused.
     values : {"returns", "equity"}, optional
         What the numbers are. ``"equity"`` (account values or prices) is converted
         to simple returns. By default numbers are taken as returns, and refused
         when they look like account values.
     drop_flat : bool, default False
         Leave out columns that never change instead of refusing them.
+    all_strategies : bool, default False
+        Count a column as a strategy even when it looks like dates or row numbers,
+        instead of refusing it.
     """
     notes: list[str] = []
     frame, decimal = _parse(_read_text(path))
@@ -326,6 +420,9 @@ def read_returns(
     frame, percent = _to_numbers(frame, decimal)
     if percent:
         notes.append("Percent signs were read as hundredths.")
+    if not all_strategies:
+        frame, left_out = _check_strategies(frame, labels, index_col)
+        notes += left_out
 
     rows = (
         [f"row {i + 1}" for i in range(len(frame))]
