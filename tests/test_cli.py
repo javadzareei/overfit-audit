@@ -765,6 +765,19 @@ def test_every_text_has_the_limits_and_no_promise(shift: float) -> None:
         assert promise not in text.lower()
 
 
+def test_explain_zero_bootstrap_hits_and_zero_overfit_splits() -> None:
+    report = audit(strong(), n_boot=1000, pbo_blocks=4)
+    assert report.pbo is not None
+    report = replace(
+        report,
+        spa=replace(report.spa, p_lower=0.0, p_consistent=0.0),
+        pbo=replace(report.pbo, pbo=0.0),
+    )
+    text = unwrapped(report.explain())
+    assert "would still come up in less than 1% of cases" in text
+    assert "ranking on the other in 0% of them" in text
+
+
 def test_explain_rounds_against_the_reader() -> None:
     from overfit_audit._explain import _p_value, _percent, _score
 
