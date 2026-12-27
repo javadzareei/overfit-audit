@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `CombinatorialPurgedKFold.split(..., label_end=...)` now starts the `embargo`
+  after the last row a test label uses (`max(label_end)` over the test group),
+  not after the end of the test group. With `label_end` together with an
+  `embargo` this removes more training rows than before, so that training rows
+  no longer share information with the test labels through the embargo window
+  ([#169](https://github.com/javadzareei/overfit-audit/issues/169)). Splits
+  without `label_end`, or with an `embargo` of zero, are unchanged.
+
 ## [0.8.0] - 2026-12-24
 
 You can now see how often luck passes each check, make the SPA and StepM tests much harder to fool in short histories,

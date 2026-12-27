@@ -181,7 +181,7 @@ def test_walk_forward_label_end_purge_drops_exactly_overlapping_rows(
         np.testing.assert_array_equal(train, expected)
 
 
-@pytest.mark.parametrize(("purge", "embargo"), [(0, 0), (1, 2)])
+@pytest.mark.parametrize(("purge", "embargo"), [(0, 0), (1, 0)])
 def test_cpkf_label_end_purge_drops_exactly_overlapping_rows(purge: int, embargo: int) -> None:
     n_obs = 42
     ends = _overlapping_label_ends(n_obs, seed=13)
@@ -235,3 +235,34 @@ def test_splitter_defaults() -> None:
     assert folds.n_test_groups == 2
     assert folds.purge == 0
     assert folds.embargo == 0
+
+
+def test_cpkf_embargo_starts_after_the_last_test_label() -> None:
+    # Issue: with label_end, the embargo must start after the last row a test
+    # label uses, not after the end of the test group (Lopez de Prado 2018, ch. 7).
+    label_end = np.minimum(np.arange(30) + 5, 29)
+    expected_first_train = {0: 15, 3: 18, 5: 20, 8: 23}
+    for embargo, expected in expected_first_train.items():
+        cv = CombinatorialPurgedKFold(3, 1, embargo=embargo)
+        train, _test = next(cv.split(np.zeros(30), label_end=label_end))
+        assert int(train[0]) == expected, (embargo, train[0])
+
+
+def test_cpkf_embargo_with_label_end_never_overlaps_test_labels() -> None:
+    rng = np.random.default_rng(31)
+    n_obs = 60
+    ends = np.minimum(np.arange(n_obs) + rng.integers(1, 6, n_obs), n_obs - 1)
+    cv = CombinatorialPurgedKFold(6, 2, purge=2, embargo=3)
+    X = np.zeros(n_obs)
+    for train, test in cv.split(X, label_end=ends):
+        first, last = int(test[0]), int(test[-1])
+        last_end = int(np.max(ends[first : last + 1]))
+        keep = train[train > last]
+        assert keep.size == 0 or int(keep.min()) >= min(n_obs, last_end + 1 + cv.embargo)
+
+
+def test_cpkf_embargo_without_label_end_is_unchanged() -> None:
+    X = np.zeros(30)
+    cv = CombinatorialPurgedKFold(3, 1, embargo=3)
+    train, _ = next(cv.split(X))
+    assert int(train[0]) == 13  # group 0 is rows 0..9; 9 + 1 + 3

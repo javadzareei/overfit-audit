@@ -85,6 +85,12 @@ $`\mathrm{label\_end}[i] \ge t_j`$. In combinatorial splits it also removes the
 rows after a test group up to the last row any of its labels use. This purge is
 applied on top of `purge` and `embargo`, not in place of them.
 
+In combinatorial splits the `embargo` then starts after that last used row,
+not after the end of the test group, so the two exclusions do not overlap:
+a test group $`[a, b)`$ with labels that run on to $`e`$ loses training rows
+from $`b`$ through $`e + \mathrm{embargo}`$. Without `label_end`, the embargo
+still starts right after the test group, at $`b`$.
+
 If the label ends are timestamps (`t1` in Lopez de Prado's notation), convert
 them to positions with the observation index:
 
