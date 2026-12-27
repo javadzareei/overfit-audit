@@ -1,6 +1,6 @@
 # Upgrade plan: a command line, a CI gate, and adapters for backtesting.py and vectorbt
 
-Status: both parts are done, except for Parquet input and `--benchmark` on the command line; help with those is welcome. Tracks issues #39 (command line) and #5 (adapters). This plan joins them
+Status: both parts are done, except for Parquet input; help with that is welcome. Tracks issues #39 (command line) and #5 (adapters). This plan joins them
 because together they let someone audit a parameter search without writing any Python.
 
 ## Why
@@ -54,7 +54,7 @@ report = audit(trials)
   `--values` says what they are, and asks for `--n-trials` when the file has one column.
 - `--sr-variance V` or `--sr-variance no-skill` covers a file that does not hold every variant.
 - `--selected` always takes a name, so `--selected-position` is not needed.
-- Not built: Parquet input and `--benchmark`. Both are welcome.
+- Not built: Parquet input. Welcome.
 
 **A3 to A5 are built too**, in `src/overfit_audit/_gate.py`. The gate uses the bars in `src/overfit_audit/_explain.py`, so
 the text and the exit code agree. That leads to these differences:

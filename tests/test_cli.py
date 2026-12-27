@@ -781,3 +781,80 @@ def test_explain_refuses_a_bad_year() -> None:
     for value in (0.0, -1.0, float("nan")):
         with pytest.raises(ValueError, match="periods_per_year"):
             report.explain(periods_per_year=value)
+
+
+# --benchmark
+
+def bull_market(n_obs: int = 120, n_rules: int = 4, seed: int = 3) -> pd.DataFrame:
+    rng = np.random.default_rng(seed)
+    market = rng.normal(0.0008, 0.01, n_obs).round(6)
+    rules = rng.normal(0.0004, 0.01, (n_obs, n_rules)).round(6)
+    dates = pd.bdate_range("2024-01-01", periods=n_obs, name="date")
+    frame = pd.DataFrame(rules, index=dates, columns=[f"rule_{i}" for i in range(n_rules)])
+    frame["market"] = market
+    return frame
+
+
+def test_without_benchmark_the_text_says_the_comparison_is_with_zero(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    path = save(noise(), tmp_path)
+    text = answer(capsys, path)
+    assert "comparison of the Reality Check, SPA and StepM is with a return of 0" in text
+
+
+def test_benchmark_column_does_not_count_as_a_strategy(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    path = save(bull_market(), tmp_path)
+    text = answer(capsys, path, "--benchmark", "col:market")
+    assert "strategies: 4" in text
+    assert "Benchmark: the column 'market', which does not count as a strategy" in text
+    assert "DSR and PBO use the returns as given" in text
+
+
+def test_benchmark_number_is_used_and_said(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    path = save(noise(), tmp_path)
+    text = answer(capsys, path, "--benchmark", "0.0008")
+    assert "Benchmark: a return of 0.0008 per period" in text
+
+
+def test_benchmark_column_also_tests_the_sharpe_ratio(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    path = save(bull_market(), tmp_path)
+    assert main(["audit", path, "--benchmark", "col:market", "--json", *FAST]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["sharpe_vs_benchmark"] is not None
+    assert result["selected"] != "market"
+
+
+def test_benchmark_with_values_equity(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    prices = (bull_market() + 1.0).cumprod() * 1000
+    path = save(prices, tmp_path)
+    text = answer(capsys, path, "--values", "equity", "--benchmark", "col:market")
+    assert "strategies: 4" in text
+    assert "Benchmark: the column 'market'" in text
+
+
+def test_benchmark_column_leaves_one_strategy_needing_n_trials(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    frame = bull_market(n_rules=1)
+    path = save(frame, tmp_path)
+    message = refused(capsys, path, "--benchmark", "col:market")
+    assert "--n-trials" in message
+
+
+def test_benchmark_refuses_an_unknown_column_and_a_bad_number(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    path = save(noise(), tmp_path)
+    message = refused(capsys, path, "--benchmark", "col:nope")
+    assert "there is no column 'nope' in the file" in message
+    message = refused(capsys, path, "--benchmark", "nonsense")
+    assert "--benchmark takes a number or col:NAME, not 'nonsense'" in message

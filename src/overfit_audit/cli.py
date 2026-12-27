@@ -18,8 +18,9 @@ import stat
 import sys
 import warnings
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from overfit_audit import __version__
 from overfit_audit._example import example_returns
@@ -28,6 +29,9 @@ from overfit_audit._gate import missed_bars
 from overfit_audit._table import ReturnsTable, read_returns
 from overfit_audit.report import AuditReport, audit
 from overfit_audit.sharpe import sharpe_std_error
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 __all__ = ["main"]
 
@@ -139,6 +143,12 @@ def _parser() -> argparse.ArgumentParser:
         choices=("returns", "equity"),
         help="what the numbers are; 'equity' turns account values or prices into returns "
         "(default: returns, refused when they look like account values)",
+    )
+    run.add_argument(
+        "--benchmark",
+        metavar="X",
+        help="what the Reality Check, SPA and StepM compare with: a number, or col:NAME for a "
+        "column of the file, which then does not count as a strategy (default: 0)",
     )
     run.add_argument("--index-col", metavar="NAME", help="name of the date column")
     run.add_argument(
@@ -274,6 +284,48 @@ def _position(name: str | None, table: ReturnsTable) -> int | None:
     raise ValueError(f"there is no strategy {name!r} in the file{hint}")
 
 
+def _benchmark(
+    args: argparse.Namespace, table: ReturnsTable
+) -> tuple[ReturnsTable, float | pd.Series]:
+    """Return the table without the benchmark column, and audit()'s benchmark argument."""
+    spec = args.benchmark
+    if spec is None:
+        if not (args.json or args.markdown):
+            table.notes.append(
+                "The comparison of the Reality Check, SPA and StepM is with a return of 0. For "
+                "rules that hold a rising market, buy-and-hold is the fairer one: --benchmark "
+                "col:NAME."
+            )
+        return table, 0.0
+    if spec.startswith("col:"):
+        name = spec[4:]
+        columns = [str(column) for column in table.returns.columns]
+        if name not in columns:
+            close = difflib.get_close_matches(name, columns, n=3)
+            hint = f"; did you mean {' or '.join(map(repr, close))}?" if close else ""
+            raise ValueError(f"there is no column {name!r} in the file{hint}")
+        series = table.returns[name]
+        table = replace(table, returns=table.returns.drop(columns=[name]))
+        table.notes.append(
+            f"Benchmark: the column {name!r}, which does not count as a strategy. DSR and PBO "
+            "use the returns as given, also with a benchmark."
+        )
+        return table, series
+    try:
+        value = float(spec)
+    except ValueError:
+        raise ValueError(
+            f"--benchmark takes a number or col:NAME, not {spec!r}"
+        ) from None
+    if not math.isfinite(value):
+        raise ValueError("--benchmark takes a finite number")
+    table.notes.append(
+        f"Benchmark: a return of {value} per period. DSR and PBO use the returns as given, "
+        "also with a benchmark."
+    )
+    return table, value
+
+
 def _heading(args: argparse.Namespace, table: ReturnsTable, report: AuditReport) -> str:
     source = "standard input" if args.file == "-" else args.file
     span = f" from {table.first} to {table.last}" if table.first is not None else ""
@@ -351,6 +403,7 @@ def _audit(args: argparse.Namespace) -> int:
     table = read_returns(
         args.file, index_col=args.index_col, values=args.values, drop_flat=args.drop_flat
     )
+    table, benchmark = _benchmark(args, table)
     tries, sr_variance = _count_trials(args, table)
     gate = _gate_options(args, tries, table.returns.shape[1])
     if table.returns.size * args.n_boot > _LARGE:
@@ -371,6 +424,7 @@ def _audit(args: argparse.Namespace) -> int:
         report = audit(
             table.returns,
             selected=_position(args.selected, table),
+            benchmark=benchmark,
             n_trials=tries,
             n_boot=args.n_boot,
             pbo_blocks=args.pbo_blocks,
