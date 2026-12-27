@@ -48,6 +48,24 @@ them a triumph. For a running profit that starts at 0, add your starting capital
 
 A list of trades does not work directly. Add up the returns of each day first.
 
+## Compare with the market instead of zero
+
+Without `--benchmark`, the Reality Check, SPA and StepM ask whether the rules beat a return of 0.
+In a rising market that is a low bar: rules that are in or out at random earn money because the
+market rises, and the audit then calls luck an unlikely explanation. The fairer comparison for such
+rules is buy-and-hold. Give the market itself as a column of the file, or as a number per period:
+
+```bash
+overfit-audit audit trials.csv --benchmark col:market
+overfit-audit audit trials.csv --benchmark 0.0008
+```
+
+The benchmark column does not count as a strategy, and with `--values equity` it is converted like
+the other columns. DSR and PBO use the returns as given, also with a benchmark; a Sharpe-ratio test
+of the audited rule against the benchmark series is added when the benchmark is a column. The
+browser page does not have this option yet; in Python, `audit(returns, benchmark=market)` does the
+same thing.
+
 If you use pandas, a table with one equity curve in each column becomes a file like this:
 
 ```python
@@ -106,6 +124,7 @@ The text then shows each check with the usual bar and explains it. The bars are 
 | `--sr-variance V` | Variance of the per-row Sharpe ratios of all tries, or `no-skill`. Needed when you tried more than the file holds |
 | `--selected NAME` | Audit this column instead of the one with the highest Sharpe ratio |
 | `--values returns` or `--values equity` | What the numbers are |
+| `--benchmark X` | What the Reality Check, SPA and StepM compare with: a number per period, or `col:NAME` for a column of the file, which then does not count as a strategy (default: 0). DSR and PBO use the returns as given, also with a benchmark. See [below](#compare-with-the-market-instead-of-zero) |
 | `--index-col NAME` | Name of the date column, if it is not the first one |
 | `--drop-flat` | Leave out columns that never change, such as variants that never traded |
 | `--periods-per-year P` | Also show Sharpe ratios per year: 252 for trading days, 365 for crypto days, 12 for months. If the dates in the file have a very different number of rows a year, a note says so; the yearly figures still use P |

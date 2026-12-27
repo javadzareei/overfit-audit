@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The command line now has `--benchmark X`: a number per period, or `col:NAME` for a column of the file,
+  which then does not count as a strategy. It feeds the Reality Check, SPA and StepM, the same as
+  `benchmark=` in Python. With `--values equity` the benchmark column is converted like the others.
+  Without it, the text says that the comparison is with a return of 0. DSR and PBO use the returns as
+  given, also with a benchmark.
+
 ## [0.8.0] - 2026-12-24
 
 You can now see how often luck passes each check, make the SPA and StepM tests much harder to fool in short histories,
