@@ -77,6 +77,8 @@ the base rates known before each match it was 0.93, and the best variant did wor
 than the benchmark on average: the search had mostly relearned that home teams win
 more often ([the reader's account](https://dev.to/keithwy1030/comment/40eln)).
 
+> New in 0.9.0. If your version is older, update it with `pip install --upgrade overfit-audit`.
+
 Build the table with `score_differences`: one row per observation and one
 column per trial in `losses`, the benchmark's loss per observation in
 `benchmark`, and, for observations that belong together (the matches of one
