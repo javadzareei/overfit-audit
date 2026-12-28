@@ -239,7 +239,10 @@ def _looks_like_dates(column: pd.Series) -> bool:
 def _is_row_counter(column: pd.Series) -> bool:
     if not _COUNTER_NAME.fullmatch(str(column.name).strip()):
         return False
-    return pd.api.types.is_integer_dtype(column) and bool(np.all(np.abs(np.diff(column)) == 1))
+    if not pd.api.types.is_integer_dtype(column):
+        return False
+    steps = np.diff(column.to_numpy())
+    return len(steps) > 0 and bool(np.all(steps == 1) or np.all(steps == -1))
 
 
 def _check_strategies(

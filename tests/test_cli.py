@@ -349,6 +349,28 @@ def test_dates_out_of_order_or_repeated_are_not_audited(
         read_returns(path, index_col="trade_date")
 
 
+def test_dates_with_a_decimal_comma_are_not_audited(tmp_path: Path) -> None:
+    frame = equity()
+    seconds = 1_700_000_000.5 + 60 * np.arange(120)
+    frame.insert(0, "ts", [f"{second:.1f}".replace(".", ",") for second in seconds])
+    path = save(frame, tmp_path, index=False, sep=";", decimal=",")
+    with pytest.raises(ValueError, match="'ts' looks like dates"):
+        read_returns(path)
+
+
+def test_a_strategy_called_index_is_not_a_row_counter(tmp_path: Path) -> None:
+    frame = noise().reset_index()
+    frame.insert(1, "index", np.tile([0, 1], 60))  # steps of one, but up and down
+    path = save(frame, tmp_path, index=False)
+    table = read_returns(path, index_col="date")
+    assert list(table.returns.columns) == ["index", *noise().columns]
+    assert table.notes == []
+    frame["index"] = np.arange(120)[::-1]
+    table = read_returns(save(frame, tmp_path, index=False), index_col="date")
+    assert list(table.returns.columns) == list(noise().columns)
+    assert table.notes == ["A column that only counts the rows was left out."]
+
+
 def test_dates_behind_the_row_numbers_of_pandas(tmp_path: Path) -> None:
     frame = equity()
     frame.insert(0, "open time", DATE_COLUMNS["Unix milliseconds"])
