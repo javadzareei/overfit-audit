@@ -4,6 +4,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from overfit_audit.bootstrap import reality_check, stepm
+from overfit_audit.bootstrap import score_differences as build_differences
 from overfit_audit.pbo import cscv
 
 
@@ -31,10 +32,20 @@ def score_differences() -> dict[str, NDArray[np.float64]]:
     baseline_brier = ((benchmark - observed) ** 2).sum(axis=-1)
     trial_brier = ((forecast - observed) ** 2).sum(axis=-1)
 
-    # Keep stations from the same day in one chronological bootstrap row.
+    # Keep stations from the same day in one chronological bootstrap row:
+    # one row per station-day, averaged within each day.
+    days = np.repeat(np.arange(n_days), n_stations)
     return {
-        "Log loss": (baseline_log_loss - trial_log_loss).mean(axis=1),
-        "Brier": (baseline_brier - trial_brier).mean(axis=1),
+        "Log loss": build_differences(
+            trial_log_loss.reshape(n_days * n_stations, -1),
+            benchmark=baseline_log_loss.reshape(-1),
+            groups=days,
+        ),
+        "Brier": build_differences(
+            trial_brier.reshape(n_days * n_stations, -1),
+            benchmark=baseline_brier.reshape(-1),
+            groups=days,
+        ),
     }
 
 

@@ -22,6 +22,7 @@ __all__ = [
     "StepMResult",
     "optimal_block_length",
     "reality_check",
+    "score_differences",
     "spa",
     "stationary_bootstrap_indices",
     "stepm",
@@ -193,6 +194,210 @@ def optimal_block_length(x: ArrayLike | pd.Series) -> float:
         return float(cap if g else 0.0)
     estimate = np.cbrt(n_obs) * (abs(g / s) ** (2.0 / 3.0))
     return float(min(estimate, cap))
+
+
+def score_differences(
+    losses: ArrayLike | pd.DataFrame | pd.Series,
+    benchmark: ArrayLike | pd.Series | pd.DataFrame,
+    groups: ArrayLike | pd.Series | pd.DataFrame | None = None,
+) -> np.ndarray | pd.DataFrame:
+    """Build the score-difference table that the bootstrap tests take.
+
+    Each cell is the benchmark loss minus the variant loss for one
+    observation, so a positive number means the variant scored better than
+    the benchmark on that observation. Pass the result as ``returns`` to
+    :func:`reality_check`, :func:`spa` or :func:`stepm` and leave their
+    ``benchmark`` at zero: the benchmark is already in every cell.
+
+    Parameters
+    ----------
+    losses : array-like, pandas DataFrame or Series
+        One row per observation (a match, a day, a station-day) and one
+        column per variant, holding that variant's loss, such as log loss
+        or Brier score. A Series is one variant. Rows must be in time
+        order.
+    benchmark : array-like, pandas Series or one-column DataFrame
+        The benchmark's loss for each observation, in the same order.
+    groups : array-like, pandas Series or one-column DataFrame, optional
+        One label per observation, for observations that belong together,
+        such as the matches of one matchday or the stations of one day.
+        The differences are averaged within each group, so the result has
+        one row per group. Groups keep the order in which they first
+        appear; a group that returns after another group has started is
+        refused, because then the rows are not in time order.
+
+    Returns
+    -------
+    numpy.ndarray or pandas DataFrame
+        Benchmark loss minus variant loss, one row per observation, or
+        one row per group when ``groups`` is given. A DataFrame or Series
+        input gives a DataFrame with the variant names as columns and,
+        without ``groups``, the input index; with ``groups`` the index is
+        the group labels in first-appearance order.
+
+    Notes
+    -----
+    When ``losses`` is a DataFrame or Series and ``benchmark`` or
+    ``groups`` is a Series or DataFrame, their indexes must be the same in the same
+    order. Nothing is lined up silently: a different index is refused
+    instead of being reordered or joined.
+
+    A missing or infinite loss is refused with its row and variant in
+    the message, for example a log loss from a forecast of zero for the
+    outcome that happened. Decide how to handle such forecasts before
+    scoring, not after.
+    """
+    frame = losses if isinstance(losses, (pd.DataFrame, pd.Series)) else None
+    if isinstance(losses, pd.Series):
+        columns: list[Hashable] = [losses.name if losses.name is not None else "trial_0"]
+    elif isinstance(losses, pd.DataFrame):
+        columns = list(losses.columns)
+    else:
+        columns = []
+    values = _loss_values(losses, "losses")
+    if values.ndim == 1:
+        values = values[:, None]
+    if values.ndim != 2 or values.shape[0] < 1 or values.shape[1] < 1:
+        raise ValueError(
+            "losses must be two-dimensional (observations x variants) with at "
+            f"least one row and one variant, got shape {values.shape}"
+        )
+    if not columns:
+        columns = [f"trial_{index}" for index in range(values.shape[1])]
+    rows: list[Hashable] = list(frame.index) if frame is not None else list(range(values.shape[0]))
+    _refuse_nonfinite(values, rows, columns, "losses")
+
+    if frame is not None:
+        _refuse_other_index(benchmark, frame.index, "benchmark")
+        if groups is not None:
+            _refuse_other_index(groups, frame.index, "groups")
+    base = _loss_values(benchmark, "benchmark")
+    if base.ndim == 2 and 1 in base.shape:
+        base = base.reshape(-1)
+    if base.ndim != 1 or base.size != values.shape[0]:
+        raise ValueError(
+            "benchmark must hold one loss per observation of losses "
+            f"({values.shape[0]}), got shape {base.shape}"
+        )
+    _refuse_nonfinite(base[:, None], rows, ["benchmark"], "benchmark")
+
+    differences = base[:, None] - values
+    if not np.all(np.isfinite(differences)):
+        raise ValueError("score differences must be finite. Rescale the losses")
+
+    labels: list[Hashable] | None = None
+    if groups is not None:
+        labels = _group_labels(groups, rows)
+        differences, labels = _group_means(differences, labels)
+    if frame is None:
+        return differences
+    index = labels if labels is not None else frame.index
+    index_name = groups.name if isinstance(groups, pd.Series) and labels is not None else None
+    if labels is None:
+        index_name = frame.index.name
+    return pd.DataFrame(differences, index=pd.Index(index, name=index_name), columns=columns)
+
+
+def _loss_values(values: Any, name: str) -> np.ndarray:
+    """Return ``values`` as float64, refusing what a cast would silently change."""
+    if np.ma.is_masked(values):
+        raise ValueError(f"{name} must not contain masked values")
+    if np.iscomplexobj(values):
+        raise ValueError(f"{name} must contain only real numbers")
+    try:
+        array = np.asarray(values)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{name} must be an array of real numbers") from exc
+    if array.dtype.kind not in "fiu":
+        raise ValueError(f"{name} must contain only real numbers")
+    return array.astype(np.float64)
+
+
+def _refuse_nonfinite(
+    values: np.ndarray, rows: list[Hashable], columns: list[Hashable], name: str
+) -> None:
+    """Refuse the first missing or infinite value, naming its row and variant."""
+    bad = np.argwhere(~np.isfinite(values))
+    if bad.size:
+        row, column = (int(part) for part in bad[0])
+        kind = "a missing" if np.isnan(values[row, column]) else "an infinite"
+        raise ValueError(
+            f"{name} has {kind} loss at row {rows[row]!r}, variant {columns[column]!r}; "
+            "decide how to handle it before scoring"
+        )
+
+
+def _refuse_other_index(values: Any, index: pd.Index, name: str) -> None:
+    """Refuse a Series/DataFrame whose index is not exactly the losses index."""
+    if isinstance(values, (pd.Series, pd.DataFrame)) and not values.index.equals(index):
+        raise ValueError(
+            f"{name} index does not match the losses index; "
+            "line the rows up yourself, nothing is aligned silently"
+        )
+
+
+def _group_labels(
+    groups: ArrayLike | pd.Series | pd.DataFrame, rows: list[Hashable]
+) -> list[Hashable]:
+    """Return one hashable, present group label per row, in row order."""
+    if isinstance(groups, pd.Series):
+        labels = list(groups)
+    elif isinstance(groups, pd.DataFrame):
+        if groups.shape[1] != 1:
+            raise ValueError(
+                f"groups must hold one label per observation, got shape {groups.shape}"
+            )
+        labels = list(groups.iloc[:, 0])
+    elif isinstance(groups, (list, tuple)):
+        # A list of tuples is one label per row; np.asarray would make it 2-D.
+        array: np.ndarray = np.empty(len(groups), dtype=object)
+        for position, label in enumerate(groups):
+            array[position] = label
+        labels = list(array)
+    else:
+        try:
+            array = np.asarray(groups, dtype=object)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("groups must hold one label per observation") from exc
+        if array.ndim != 1:
+            raise ValueError(f"groups must hold one label per observation, got shape {array.shape}")
+        labels = list(array)
+    if len(labels) != len(rows):
+        raise ValueError(
+            f"groups must hold one label per observation ({len(rows)}), got {len(labels)}"
+        )
+    for row, label in zip(rows, labels, strict=True):
+        missing = pd.isna(label)
+        if isinstance(missing, (bool, np.bool_)) and missing:
+            raise ValueError(f"groups has a missing label at row {row!r}")
+        if not isinstance(label, Hashable):
+            raise ValueError(f"groups label at row {row!r} is not hashable: {label!r}")
+    return labels
+
+
+def _group_means(
+    differences: np.ndarray, labels: list[Hashable]
+) -> tuple[np.ndarray, list[Hashable]]:
+    """Average consecutive rows of one group, refusing a group that returns."""
+    order: list[Hashable] = []
+    starts: list[int] = []
+    seen: set[Hashable] = set()
+    for position, label in enumerate(labels):
+        if order and label == order[-1]:
+            continue
+        if label in seen:
+            raise ValueError(
+                f"group {label!r} returns after another group; "
+                "rows must be in time order, one block per group"
+            )
+        seen.add(label)
+        order.append(label)
+        starts.append(position)
+    bounds = [*starts, differences.shape[0]]
+    means = np.array(
+        [differences[bounds[i] : bounds[i + 1]].mean(axis=0) for i in range(len(starts))]
+    )
+    return means, order
 
 
 def reality_check(
