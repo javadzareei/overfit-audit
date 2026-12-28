@@ -46,6 +46,15 @@ def test_optimal_stationary_block_length_matches_arch(coefficient: float) -> Non
     assert optimal_block_length(pd.Series(series)) == pytest.approx(expected, rel=0.01)
 
 
+@pytest.mark.parametrize(("size", "cap"), [(38, 13), (104, 31)])
+def test_optimal_block_length_reaches_both_caps(size: int, cap: int) -> None:
+    # Alternating signs give lag-k cross products (-1)**k * (size - k).
+    # The uncapped estimates exceed 31 and 95 respectively. The smaller
+    # bound switches from ceil(38 / 3) to ceil(3 * sqrt(104)).
+    series = np.tile([-1.0, 1.0], size // 2)
+    assert optimal_block_length(series) == cap
+
+
 @pytest.mark.parametrize("series", [[1.0], [2.0] * 4, [0.0, np.nan], [0.0, np.inf]])
 def test_optimal_stationary_block_length_rejects_invalid_series(series: list[float]) -> None:
     with pytest.raises(ValueError):
@@ -74,6 +83,38 @@ def test_reality_check_matches_the_recentered_maximum_by_construction() -> None:
     assert result.statistic == pytest.approx(expected_statistic)
     assert result.p_value == pytest.approx(exceeds / n_boot)
     assert result.trial_names == ["trial_0", "trial_1"]
+
+
+@pytest.mark.filterwarnings("ignore:StepM with n_boot:UserWarning")
+def test_bootstrap_ties_and_empirical_cutoff(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Exhaust all four resamples at block length one. Their means are -1, 0, 0, 1.
+    indices = np.array([[0, 0], [0, 1], [1, 0], [1, 1]])
+    monkeypatch.setattr(bootstrap_mod, "_index_batches", lambda *_args: [indices])
+    returns = np.array([[-1.0], [1.0]])
+    rc = reality_check(returns, n_boot=4, mean_block=1.0)
+    result = stepm(returns, alpha=0.25, n_boot=4, mean_block=1.0)
+
+    # Both ties count. The third ordered statistic is zero even after scaling.
+    assert rc.p_value == 3 / 4
+    assert result.adjusted_p_values == [3 / 4]
+    assert result.critical_values == [0.0]
+    assert result.superior_trials == []
+
+
+def test_spa_consistent_shift_only_below_hansen_boundary(monkeypatch: pytest.MonkeyPatch) -> None:
+    # At T=100 the boundary is about -1.75, between the two negative statistics.
+    returns = np.tile([[1.0, 2.0, 3.0], [-1.0, -2.0, -3.0]], (50, 1))
+    observed = np.array([1.0, -1.5, -2.0])
+    draws = np.array([[2.0, 0, 0], [0, 2.0, 0], [0, 0, 2.0], [0, 0, 0]])
+    monkeypatch.setattr(bootstrap_mod, "_studentized", lambda *_args: (observed, draws, 1.0))
+
+    result = spa(returns, n_boot=4, mean_block=1.0)
+
+    # The first draw always beats 1. The second survives the consistent shift,
+    # and the third only beats 1 when no negative statistics are shifted.
+    assert result.p_lower == 1 / 4
+    assert result.p_consistent == 2 / 4
+    assert result.p_upper == 3 / 4
 
 
 def test_spa_studentizes_the_single_trial_at_block_length_one() -> None:
