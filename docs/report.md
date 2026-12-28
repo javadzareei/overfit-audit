@@ -33,7 +33,10 @@ and returns a frozen `AuditReport`.
   and StepM. All three tests share the same Politis-White average optimal block
   length.
 - `pbo_blocks`: even integer `>= 4` specifying the number of CSCV blocks. PBO
-  is skipped with a note when `T < 4 * pbo_blocks` or `N < 2`.
+  is skipped with a note when `T < 4 * pbo_blocks` or `N < 2`, and when a
+  variant is constant in one half of the rows that CSCV compares (for example a
+  variant with trades in half of the blocks or fewer). The note names that
+  variant; DSR, SPA and StepM are still computed.
 - `seed`: integer or `numpy.random.Generator` controlling the bootstrap draws.
 - `studentize`: `"sample"` (the default) or `"resample"`, passed to `spa` and
   `stepm`. `"resample"` makes both tests more careful in short histories, at
@@ -96,6 +99,8 @@ For the selected trial $s$ with per-period returns $r_{1,s}, \dots, r_{T,s}$:
   papers: the result in one line, each check with its usual bar, what it means and
   what it cannot tell. [command-line.md](command-line.md#4-read-the-answer) lists the rules behind the first line.
   PBO, SPA and StepM are left out when `n_trials` exceeds the supplied columns.
+  If no SPA bootstrap draw matches or exceeds the observed result, the explanation
+  says "less than 1%". PBO still shows 0% when none of the splits count as overfit.
   The comparison with the benchmark's Sharpe ratio and the profit concentration are not in this text.
 - `AuditReport.to_dict()` returns a JSON-safe dictionary containing all summary
   numbers, sub-results, and notes.

@@ -153,6 +153,26 @@ def test_markdown_reports_dropped_pbo_rows(rows: int) -> None:
         assert "rows dropped" not in line
 
 
+def test_audit_skips_pbo_for_a_variant_that_is_constant_in_a_half() -> None:
+    # The example of the bug report: e starts to trade in row 330 of 640.
+    returns = pd.DataFrame(
+        np.random.default_rng(0).normal(0, 0.01, (640, 5)), columns=list("abcde")
+    )
+    returns.loc[:329, "e"] = 0.0
+    for blocks in (16, 8, 4):
+        res = audit(returns, n_boot=200, seed=1, pbo_blocks=blocks)
+        assert res.pbo is None
+        assert res.pbo_note is not None and res.pbo_note.startswith("PBO skipped: 'e' did not vary")
+        assert res.pbo_note in res.notes
+        assert 0.0 <= res.dsr.probability <= 1.0
+        assert 0.0 <= res.spa.p_consistent <= 1.0
+        assert res.stepm.alpha == 0.05
+    text = res.explain()
+    assert "was skipped, because 'e' did not vary" in text
+    assert "needs more rows" not in text
+    assert json.loads(json.dumps(res.to_dict()))["pbo_note"] == res.pbo_note
+
+
 def test_audit_skips_pbo_when_short_or_single_column() -> None:
     rng = np.random.default_rng(11)
     short = rng.normal(0.0, 0.01, size=(40, 4))

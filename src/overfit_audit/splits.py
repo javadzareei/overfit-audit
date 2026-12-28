@@ -116,7 +116,8 @@ class WalkForward:
         label_end : sequence of int or None, optional
             For each row `i`, the position of the last row its label uses
             (inclusive), so `i <= label_end[i] < len(X)`. Training rows
-            whose label reaches the test window are removed.
+            whose label reaches the test window are removed. If that leaves
+            no training rows, iteration raises ValueError naming the fold.
 
         Yields
         ------
@@ -130,11 +131,14 @@ class WalkForward:
         Lopez de Prado (2018), Advances in Financial Machine Learning, ch. 7 and 12.
         """
         ends = _label_end(label_end, len(X))
-        for test_start in range(self.train_size, len(X) - self.test_size + 1, self.step):
+        starts = range(self.train_size, len(X) - self.test_size + 1, self.step)
+        for fold, test_start in enumerate(starts, start=1):
             train_start = 0 if self.anchored else test_start - self.train_size
             train: np.ndarray = np.arange(train_start, test_start - self.purge, dtype=np.intp)
             if ends is not None:
                 train = train[ends[train] < test_start]
+                if train.size == 0:
+                    raise ValueError(f"WalkForward fold {fold}: label_end leaves no training rows")
             yield (
                 train,
                 np.arange(test_start, test_start + self.test_size, dtype=np.intp),
@@ -191,7 +195,8 @@ class CombinatorialPurgedKFold:
     When `split` is given `label_end`, training rows whose label span
     `[i, label_end[i]]` overlaps a test label span are removed too: rows
     before a test group whose label reaches it, and rows after it up to
-    the last row any of its labels use.
+    the last row any of its labels use. The embargo is counted from that
+    last row.
 
     References
     ----------
@@ -243,8 +248,9 @@ class CombinatorialPurgedKFold:
             Sorted, zero-based row positions. A test group spanning rows
             `[a, b)` excludes `[a - purge, b + embargo)` from training,
             clipped to the observation range. With `label_end`, it also
-            excludes rows `i < a` with `label_end[i] >= a` and rows from
-            `b` through `max(label_end[a:b])`.
+            excludes rows `i < a` with `label_end[i] >= a`, and rows from
+            `b` through `max(label_end[a:b]) + embargo`, clipped to the
+            observation range.
 
         References
         ----------
@@ -259,11 +265,11 @@ class CombinatorialPurgedKFold:
             for group in test_groups:
                 first, last = int(group[0]), int(group[-1])
                 start = max(0, first - self.purge)
-                stop = min(n_obs, last + 1 + self.embargo)
-                train_mask[start:stop] = False
+                stop = last + 1 + self.embargo
                 if ends is not None:
                     train_mask[(rows < first) & (ends >= first)] = False
-                    train_mask[last + 1 : int(np.max(ends[first : last + 1])) + 1] = False
+                    stop = int(np.max(ends[first : last + 1])) + 1 + self.embargo
+                train_mask[start : min(n_obs, stop)] = False
             yield np.flatnonzero(train_mask), np.concatenate(test_groups)
 
     def get_n_splits(

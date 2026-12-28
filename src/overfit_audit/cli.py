@@ -206,7 +206,7 @@ def _parser() -> argparse.ArgumentParser:
         "--allow-skipped-pbo",
         action="store_const",
         const=True,
-        help="do not fail when there are too few rows for PBO",
+        help="do not fail when PBO was skipped: too few rows, or a variant constant in a half",
     )
     gate.add_argument(
         "--allow-small-sample",
@@ -364,6 +364,16 @@ def _audit(args: argparse.Namespace) -> int:
         table.notes.append(
             f"Bootstrap draws: {args.n_boot}. That is fine for a first look, but the StepM result "
             "is noisy; use the default for the final answer."
+        )
+    if (
+        args.periods_per_year is not None
+        and table.rows_per_year is not None
+        and abs(table.rows_per_year - args.periods_per_year) / args.periods_per_year > 0.25
+    ):
+        table.notes.append(
+            f"The dates have about {table.rows_per_year:,.0f} rows a year, and "
+            f"--periods-per-year says {args.periods_per_year:g}. "
+            f"The yearly figures below use {args.periods_per_year:g}."
         )
     with warnings.catch_warnings():
         # The note above says it in plain words.

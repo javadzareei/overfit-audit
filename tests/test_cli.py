@@ -628,6 +628,20 @@ def test_strict_does_not_pass_a_skipped_pbo(
     assert verdict(capsys, strong(), tmp_path, *blocks, "--allow-skipped-pbo")[0] == 0
 
 
+def test_strict_names_a_variant_that_is_constant_in_a_half(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    frame = strong()
+    frame.iloc[:300, 4] = 0.0  # rule_4 starts to trade halfway through
+    code, line = verdict(capsys, frame, tmp_path)
+    assert code == 1
+    assert line == (
+        "overfit-audit: FAIL: PBO was skipped, because 'rule_4' did not vary in one half of its "
+        "rows (--allow-skipped-pbo)"
+    )
+    assert verdict(capsys, frame, tmp_path, "--allow-skipped-pbo")[0] == 0
+
+
 def test_strict_does_not_pass_a_small_sample(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -765,6 +779,19 @@ def test_every_text_has_the_limits_and_no_promise(shift: float) -> None:
         assert promise not in text.lower()
 
 
+def test_explain_zero_bootstrap_hits_and_zero_overfit_splits() -> None:
+    report = audit(strong(), n_boot=1000, pbo_blocks=4)
+    assert report.pbo is not None
+    report = replace(
+        report,
+        spa=replace(report.spa, p_lower=0.0, p_consistent=0.0),
+        pbo=replace(report.pbo, pbo=0.0),
+    )
+    text = unwrapped(report.explain())
+    assert "would still come up in less than 1% of cases" in text
+    assert "ranking on the other in 0% of them" in text
+
+
 def test_explain_rounds_against_the_reader() -> None:
     from overfit_audit._explain import _p_value, _percent, _score
 
@@ -781,3 +808,54 @@ def test_explain_refuses_a_bad_year() -> None:
     for value in (0.0, -1.0, float("nan")):
         with pytest.raises(ValueError, match="periods_per_year"):
             report.explain(periods_per_year=value)
+
+
+@pytest.mark.parametrize(
+    ("index", "note"),
+    [
+        (pd.date_range("2015-01-01", periods=120, freq="MS", name="date"), "about 12 rows a year"),
+        (pd.date_range("2023-01-01", periods=730, name="date"), "about 365 rows a year"),
+        (
+            pd.date_range("2024-01-01", periods=4800, freq=pd.Timedelta(hours=1), name="date"),
+            "about 8,766 rows a year",
+        ),
+        (pd.bdate_range("2022-01-03", periods=750, name="date"), None),
+        (pd.date_range("2024-01-01", periods=60, name="date"), None),
+    ],
+)
+def test_periods_per_year_note(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], index: pd.DatetimeIndex, note: str | None
+) -> None:
+    frame = noise(n_obs=len(index))
+    frame.index = index
+    text = answer(capsys, save(frame, tmp_path), "--periods-per-year", "252")
+    if note is None:
+        assert "rows a year" not in text
+    else:
+        assert note in text
+        assert "--periods-per-year says 252" in text
+
+
+def test_periods_per_year_note_without_dates(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = save(noise(n_obs=120), tmp_path, index=False)
+    text = answer(capsys, path, "--periods-per-year", "252")
+    assert "rows a year" not in text
+
+
+def test_periods_per_year_note_goes_to_stderr_for_json_and_markdown(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    frame = noise(n_obs=120)
+    frame.index = pd.date_range("2015-01-01", periods=120, freq="MS", name="date")
+    path = save(frame, tmp_path)
+    plain = json.loads(answer(capsys, path, "--json"))
+    assert main(["audit", path, "--periods-per-year", "252", "--json", *FAST]) == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == plain
+    assert "about 12 rows a year" in captured.err
+    assert main(["audit", path, "--periods-per-year", "252", "--markdown", *FAST]) == 0
+    captured = capsys.readouterr()
+    assert "rows a year" not in captured.out
+    assert "about 12 rows a year" in captured.err
