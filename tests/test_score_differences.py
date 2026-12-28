@@ -70,6 +70,42 @@ def test_pandas_index_must_match_exactly() -> None:
     groups = pd.Series(["Matchday 1", "Matchday 1"], index=["match-1", "match-3"])
     with pytest.raises(ValueError, match="groups index does not match"):
         score_differences(losses, benchmark=[1.0, 0.8], groups=groups)
+    # A one-column DataFrame is refused the same way, not lined up by position.
+    benchmark_frame = pd.DataFrame({"bench": [1.0, 0.8]}, index=["match-2", "match-1"])
+    with pytest.raises(ValueError, match="benchmark index does not match"):
+        score_differences(losses, benchmark=benchmark_frame)
+    groups_frame = pd.DataFrame({"day": ["Matchday 1", "Matchday 1"]}, index=["match-2", "match-1"])
+    with pytest.raises(ValueError, match="groups index does not match"):
+        score_differences(losses, benchmark=[1.0, 0.8], groups=groups_frame)
+
+
+def test_one_column_dataframe_benchmark_and_groups_with_same_index() -> None:
+    losses = pd.DataFrame({"elo": [0.5, 0.7, 0.2]}, index=["m1", "m2", "m3"])
+    benchmark = pd.DataFrame({"bench": [1.0, 0.8, 0.6]}, index=losses.index)
+    groups = pd.DataFrame({"day": ["a", "a", "b"]}, index=losses.index)
+    result = score_differences(losses, benchmark=benchmark, groups=groups)
+    assert list(result.index) == ["a", "b"]
+    assert result.iloc[0, 0] == pytest.approx(0.3)
+    assert result.iloc[1, 0] == pytest.approx(0.4)
+
+
+@pytest.mark.parametrize("missing", [None, np.nan, pd.NA, pd.NaT])
+def test_missing_group_label_is_refused(missing: object) -> None:
+    with pytest.raises(ValueError, match="missing label at row 'm1'"):
+        score_differences(
+            pd.DataFrame({"elo": [0.5, 0.7]}, index=["m1", "m2"]),
+            benchmark=[1.0, 0.8],
+            groups=[missing, "b"],
+        )
+
+
+def test_tuple_group_labels_are_one_label_per_row() -> None:
+    result = score_differences(
+        [[0.0], [1.0], [2.0]],
+        benchmark=[10.0, 10.0, 10.0],
+        groups=[("day", 1), ("day", 1), ("day", 2)],
+    )
+    np.testing.assert_allclose(result, [[9.5], [8.0]])
 
 
 @pytest.mark.parametrize("bad", [np.inf, np.nan])

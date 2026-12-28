@@ -198,8 +198,8 @@ def optimal_block_length(x: ArrayLike | pd.Series) -> float:
 
 def score_differences(
     losses: ArrayLike | pd.DataFrame | pd.Series,
-    benchmark: ArrayLike | pd.Series,
-    groups: ArrayLike | pd.Series | None = None,
+    benchmark: ArrayLike | pd.Series | pd.DataFrame,
+    groups: ArrayLike | pd.Series | pd.DataFrame | None = None,
 ) -> np.ndarray | pd.DataFrame:
     """Build the score-difference table that the bootstrap tests take.
 
@@ -216,9 +216,9 @@ def score_differences(
         column per variant, holding that variant's loss, such as log loss
         or Brier score. A Series is one variant. Rows must be in time
         order.
-    benchmark : array-like or pandas Series
+    benchmark : array-like, pandas Series or one-column DataFrame
         The benchmark's loss for each observation, in the same order.
-    groups : array-like or pandas Series, optional
+    groups : array-like, pandas Series or one-column DataFrame, optional
         One label per observation, for observations that belong together,
         such as the matches of one matchday or the stations of one day.
         The differences are averaged within each group, so the result has
@@ -238,7 +238,7 @@ def score_differences(
     Notes
     -----
     When ``losses`` is a DataFrame or Series and ``benchmark`` or
-    ``groups`` is a Series, their indexes must be the same in the same
+    ``groups`` is a Series or DataFrame, their indexes must be the same in the same
     order. Nothing is lined up silently: a different index is refused
     instead of being reordered or joined.
 
@@ -328,18 +328,32 @@ def _refuse_nonfinite(
 
 
 def _refuse_other_index(values: Any, index: pd.Index, name: str) -> None:
-    """Refuse a Series whose index is not exactly the losses index, in order."""
-    if isinstance(values, pd.Series) and not values.index.equals(index):
+    """Refuse a Series/DataFrame whose index is not exactly the losses index."""
+    if isinstance(values, (pd.Series, pd.DataFrame)) and not values.index.equals(index):
         raise ValueError(
             f"{name} index does not match the losses index; "
             "line the rows up yourself, nothing is aligned silently"
         )
 
 
-def _group_labels(groups: ArrayLike | pd.Series, rows: list[Hashable]) -> list[Hashable]:
+def _group_labels(
+    groups: ArrayLike | pd.Series | pd.DataFrame, rows: list[Hashable]
+) -> list[Hashable]:
     """Return one hashable, present group label per row, in row order."""
     if isinstance(groups, pd.Series):
         labels = list(groups)
+    elif isinstance(groups, pd.DataFrame):
+        if groups.shape[1] != 1:
+            raise ValueError(
+                f"groups must hold one label per observation, got shape {groups.shape}"
+            )
+        labels = list(groups.iloc[:, 0])
+    elif isinstance(groups, (list, tuple)):
+        # A list of tuples is one label per row; np.asarray would make it 2-D.
+        array = np.empty(len(groups), dtype=object)
+        for position, label in enumerate(groups):
+            array[position] = label
+        labels = list(array)
     else:
         try:
             array = np.asarray(groups, dtype=object)
@@ -353,7 +367,8 @@ def _group_labels(groups: ArrayLike | pd.Series, rows: list[Hashable]) -> list[H
             f"groups must hold one label per observation ({len(rows)}), got {len(labels)}"
         )
     for row, label in zip(rows, labels, strict=True):
-        if label is None or label is pd.NA or (isinstance(label, float) and math.isnan(label)):
+        missing = pd.isna(label)
+        if isinstance(missing, (bool, np.bool_)) and missing:
             raise ValueError(f"groups has a missing label at row {row!r}")
         if not isinstance(label, Hashable):
             raise ValueError(f"groups label at row {row!r} is not hashable: {label!r}")
