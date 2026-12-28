@@ -350,7 +350,7 @@ def _group_labels(
         labels = list(groups.iloc[:, 0])
     elif isinstance(groups, (list, tuple)):
         # A list of tuples is one label per row; np.asarray would make it 2-D.
-        array = np.empty(len(groups), dtype=object)
+        array: np.ndarray = np.empty(len(groups), dtype=object)
         for position, label in enumerate(groups):
             array[position] = label
         labels = list(array)
