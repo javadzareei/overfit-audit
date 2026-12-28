@@ -115,7 +115,7 @@ The text then shows each check with the usual bar and explains it. The bars are 
 | `--json` | Every result, the same as `AuditReport.to_dict()` |
 | `--strict` | End with PASS or FAIL and exit code 0 or 1, see [the next section](#pass-or-fail-for-scripts-and-ci) |
 
-Large files take time: 1,000 variants with 1,250 rows took about a minute on one processor. Most of it goes into
+Large files take time: 1,000 variants with 1,250 rows took about half a minute on one processor. Most of it goes into
 the bootstrap, so `--n-boot 500` helps for a first look. Below 1,000 draws the output says
 that the StepM result is noisy. Use the default for the final answer.
 

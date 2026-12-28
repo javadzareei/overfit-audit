@@ -34,7 +34,7 @@ __all__ = ["main"]
 _DOCS = "https://github.com/javadzareei/overfit-audit/blob/main/docs/command-line.md"
 _NO_SKILL = "no-skill"
 # Returns times bootstrap draws from which the audit takes more than about 15 seconds.
-_LARGE = 600_000_000
+_LARGE = 1_500_000_000
 # Below this many draws, stepm() warns that its cutoffs are noisy.
 _FEW_DRAWS = 1000
 # Options of the gate; those that need the returns of every variant come first.

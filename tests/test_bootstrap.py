@@ -472,3 +472,14 @@ def test_studentize_rejects_other_names(test: BootstrapTest) -> None:
 def test_default_bootstrap_count(method: Callable) -> None:
     returns = np.random.default_rng(42).normal(size=(30, 2))
     assert method(returns, mean_block=3, seed=7).n_boot == 2000
+
+
+@pytest.mark.parametrize("shape", [(700, 1000), (50, 4)])
+def test_resamples_are_the_same_in_any_batch_size(shape: tuple[int, int]) -> None:
+    centered = np.random.default_rng(0).normal(size=shape)
+    rng, reference = np.random.default_rng(1), np.random.default_rng(1)
+    parts = list(bootstrap_mod._resamples(centered, 7, 5.0, rng))
+    indices = _resample.stationary_bootstrap_indices(shape[0], 7, 5.0, reference)
+    np.testing.assert_array_equal(np.concatenate([table for _, table in parts]), centered[indices])
+    assert [i for rows, _ in parts for i in range(rows.start, rows.stop)] == list(range(7))
+    np.testing.assert_array_equal(rng.random(5), reference.random(5))

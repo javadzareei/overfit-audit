@@ -544,11 +544,18 @@ def _bootstrap_means(
 def _resamples(
     centered: np.ndarray, n_boot: int, mean_block: float, seed: _Seed
 ) -> Iterator[tuple[slice, np.ndarray]]:
-    batch_size = max(1, 1_000_000 // centered.size)
-    batches = _index_batches(centered.shape[0], n_boot, mean_block, as_rng(seed), batch_size)
-    for batch, indices in enumerate(batches):
-        start = batch * batch_size
-        yield slice(start, start + len(indices)), centered[indices]
+    # The tables are large and the indices are small, so the two get different batch sizes:
+    # the index draws in batches of their own limit, the tables as before. The index batches
+    # still hold the same random numbers as batches of one row.
+    table_batch = max(1, 1_000_000 // centered.size)
+    index_batch = max(1, 1_000_000 // centered.shape[0])
+    batches = _index_batches(centered.shape[0], n_boot, mean_block, as_rng(seed), index_batch)
+    row = 0
+    for indices in batches:
+        for start in range(0, len(indices), table_batch):
+            piece = indices[start : start + table_batch]
+            yield slice(row, row + len(piece)), centered[piece]
+            row += len(piece)
 
 
 def _long_run_variance(values: np.ndarray, weights: np.ndarray) -> np.ndarray:
