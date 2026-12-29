@@ -38,6 +38,13 @@ def trials(n_obs: int, n_trials: int) -> pd.DataFrame:
 SHAPES = {200: 5, 60: 5, 20: 3}
 
 
+def made_with_line(report: Any) -> str:
+    """The last line of the text; it names the installed versions, so no fixture holds it."""
+    line = report.to_markdown().rsplit("\n\n", 1)[1]
+    assert line.startswith("Made with overfit-audit ") and "\n" not in line
+    return line
+
+
 def close(got: Any, want: Any) -> bool:
     """Equal, with floats compared to 12 significant digits."""
     if isinstance(want, float) and isinstance(got, float):
@@ -89,7 +96,7 @@ def test_without_the_argument_the_report_is_as_before(n_obs: int) -> None:
     before = BEFORE[str(n_obs)]
     report = audit(trials(n_obs, SHAPES[n_obs]), n_boot=N_BOOT, seed=SEED)
     data = report.to_dict()
-    assert report.to_markdown() == before["markdown"]
+    assert report.to_markdown() == before["markdown"] + f"\n\n{made_with_line(report)}"
     assert report.explain() == before["explain"]
     assert data["notes"] == before["notes"]
     assert close(data["spa"], before["spa"])
@@ -105,7 +112,9 @@ def test_between_30_and_120_periods_one_sentence_is_the_only_change() -> None:
     assert 'studentize="resample"' in sentence and "--studentize resample" in sentence
     assert sentence.count(". ") == 0 and sentence.endswith(".")
     assert report.notes == [*before["notes"], sentence]
-    assert report.to_markdown() == before["markdown"] + f"\n- {sentence}"
+    assert report.to_markdown() == (
+        before["markdown"] + f"\n- {sentence}\n\n{made_with_line(report)}"
+    )
     # The plain text gets the same sentence once, as the last item under "What the results mean".
     explained = report.explain()
     assert explained.replace("\n  ", " ").count(sentence) == 1

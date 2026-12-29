@@ -18,6 +18,7 @@ import stat
 import sys
 import warnings
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -347,6 +348,19 @@ def _gate_options(args: argparse.Namespace, tries: int, n_columns: int) -> dict[
     return given
 
 
+def _with_file_facts(
+    report: AuditReport, args: argparse.Namespace, table: ReturnsTable
+) -> AuditReport:
+    """Add to ``made_with`` what ``audit()`` cannot see: the dates and the no-skill assumption."""
+    if report.made_with is None:
+        return report
+    made_with = dict(report.made_with)
+    made_with["table"] = {**made_with["table"], "first": table.first, "last": table.last}
+    if args.sr_variance == _NO_SKILL:
+        made_with["sr_variance"] = _NO_SKILL
+    return replace(report, made_with=made_with)
+
+
 def _audit(args: argparse.Namespace) -> int:
     table = read_returns(
         args.file, index_col=args.index_col, values=args.values, drop_flat=args.drop_flat
@@ -389,6 +403,7 @@ def _audit(args: argparse.Namespace) -> int:
             values="returns",  # read_returns has already refused or converted account values
             studentize=args.studentize,
         )
+    report = _with_file_facts(report, args, table)
     reasons = missed_bars(report, **gate) if args.strict else None
     _show(args, table, report, reasons)
     if reasons is None:

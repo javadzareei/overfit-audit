@@ -128,7 +128,9 @@ def test_json_is_to_dict_and_markdown_is_to_markdown(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     path = save(noise(), tmp_path)
-    expected = audit(read_returns(path).returns, n_boot=1000, pbo_blocks=4)
+    # With the dates as index, audit() knows the date range as the command does.
+    dated = read_returns(path).returns.set_axis(noise().index)
+    expected = audit(dated, n_boot=1000, pbo_blocks=4)
     assert json.loads(answer(capsys, path, "--json")) == expected.to_dict()
     assert answer(capsys, path, "--markdown") == expected.to_markdown() + "\n"
 
@@ -859,3 +861,53 @@ def test_periods_per_year_note_goes_to_stderr_for_json_and_markdown(
     captured = capsys.readouterr()
     assert "rows a year" not in captured.out
     assert "about 12 rows a year" in captured.err
+
+
+# How the report was made
+
+
+def made_with(capsys: pytest.CaptureFixture[str], *arguments: str) -> dict[str, Any]:
+    return json.loads(answer(capsys, *arguments, "--json"))["made_with"]
+
+
+def test_the_same_table_has_the_same_fingerprint_in_every_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    frame = noise()
+    expected = audit(frame, n_boot=1000, pbo_blocks=4).made_with
+    assert expected is not None
+    assert made_with(capsys, save(frame, tmp_path)) == expected
+    assert made_with(capsys, save(frame, tmp_path, sep=";", decimal=",")) == expected
+    newest_first = made_with(capsys, save(frame.iloc[::-1], tmp_path))
+    assert newest_first["table"]["sha256"] == expected["table"]["sha256"]
+
+
+def test_numbers_with_all_their_digits_survive_the_file(tmp_path: Path) -> None:
+    values = np.random.default_rng(0).normal(0.0, 0.01, size=(300, 5))
+    frame = pd.DataFrame(values, columns=list("abcde"))
+    for options in ({}, {"sep": ";", "decimal": ","}):
+        read = read_returns(save(frame, tmp_path, index=False, **options)).returns
+        assert np.array_equal(read.to_numpy(), values)
+
+
+def test_the_file_adds_the_dates_and_the_no_skill_assumption(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = save(noise(), tmp_path)
+    plain = made_with(capsys, path)
+    assert (plain["table"]["first"], plain["table"]["last"]) == ("2024-01-01", "2024-06-14")
+    assert plain["sr_variance"] == "from the columns"
+    assumed = made_with(capsys, path, "--n-trials", "50", "--sr-variance", "no-skill")
+    assert assumed["sr_variance"] == "no-skill"
+    assert made_with(capsys, path, "--sr-variance", "0.01")["sr_variance"] == "given"
+    markdown = answer(capsys, path, "--markdown")
+    assert "from 2024-01-01 to 2024-06-14" in markdown.splitlines()[-1]
+
+
+def test_the_report_does_not_give_away_the_path(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = save(noise(), tmp_path)
+    for option in ("--json", "--markdown"):
+        text = answer(capsys, path, option)
+        assert tmp_path.name not in text and "trials.csv" not in text
