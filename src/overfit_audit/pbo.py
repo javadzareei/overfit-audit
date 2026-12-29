@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike
 
-from overfit_audit._validation import SHARPE_REL_TOL, as_returns_2d
+from overfit_audit._validation import SHARPE_REL_TOL, as_returns_2d, refuse_disorder
 
 __all__ = ["ConstantHalfError", "PBOResult", "cscv"]
 
@@ -266,7 +266,10 @@ def cscv(
     Raises
     ------
     ValueError
-        If inputs or metric scores are invalid, or a trial is constant.
+        If inputs or metric scores are invalid, a trial is constant, or a
+        half-sample has zero variance when using Sharpe. A pandas input with
+        a ``DatetimeIndex`` or ``PeriodIndex`` whose labels repeat, are not
+        in rising order, or are missing a date is refused as well.
     ConstantHalfError
         A subclass of ``ValueError``, when a trial is constant in a half-sample
         with the Sharpe metric. Its ``trials`` names every such trial.
@@ -283,6 +286,7 @@ def cscv(
         raise ValueError("purge must be a non-negative integer")
     purge = int(purge)
     n_blocks = int(n_blocks)
+    refuse_disorder(returns)
     values = as_returns_2d(returns, min_obs=n_blocks)
     n_obs, n_trials = values.shape
     if n_trials < 2:
