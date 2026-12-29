@@ -400,10 +400,10 @@ def test_haircut_rejects_bad_inputs(call) -> None:  # type: ignore[no-untyped-de
 def test_haircut_tiny_p_value_stays_finite() -> None:
     # Adjusted p-value below about 2e-16: 1 - p / 2 rounds to 1 in float64,
     # so the inverse t must be taken in the lower tail, not the upper.
-    result = S.haircut_sharpe_from_stats(0.55, 240, 10)
+    result = S.haircut_sharpe_from_stats(0.6, 240, 10)
     assert 0.0 < result.adjusted_p_value < 2e-16
     assert math.isfinite(result.haircut_sharpe)
-    assert 0.0 < result.haircut_sharpe < 0.55
+    assert 0.0 < result.haircut_sharpe < 0.6
     assert 0.0 < result.haircut < 1.0
 
 
