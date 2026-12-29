@@ -933,3 +933,54 @@ def test_benchmark_refuses_an_unknown_column_and_a_bad_number(
     assert "there is no column 'nope' in the file" in message
     message = refused(capsys, path, "--benchmark", "nonsense")
     assert "--benchmark takes a number or col:NAME, not 'nonsense'" in message
+
+
+def test_benchmark_column_may_be_constant(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    frame = bull_market()
+    frame["cash"] = 0.0
+    path = save(frame, tmp_path)
+    text = answer(capsys, path, "--benchmark", "col:cash")
+    assert "strategies: 5" in text
+    assert "Benchmark: the column 'cash', which does not count as a strategy" in text
+
+
+def test_benchmark_column_may_be_constant_with_drop_flat(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    frame = bull_market()
+    frame["cash"] = 0.0
+    path = save(frame, tmp_path)
+    text = answer(capsys, path, "--drop-flat", "--benchmark", "col:cash")
+    assert "strategies: 5" in text
+    assert "Benchmark: the column 'cash'" in text
+
+
+def test_benchmark_column_kept_while_flat_strategies_are_dropped(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    frame = bull_market()
+    frame["idle"] = 0.0
+    frame["cash"] = 0.0
+    path = save(frame, tmp_path)
+    text = answer(capsys, path, "--drop-flat", "--benchmark", "col:cash")
+    assert "strategies: 5" in text
+    assert "Benchmark: the column 'cash'" in text
+
+
+def test_benchmark_column_is_the_only_column(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    frame = bull_market()[["market"]].rename(columns={"market": "cash"})
+    path = save(frame, tmp_path)
+    text = refused(capsys, path, "--benchmark", "col:cash")
+    assert "only column of returns" in text
+
+
+def test_zprobe_dbg(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    frame = bull_market()
+    frame["cash"] = 0.0
+    p = save(frame, tmp_path)
+    rc = main(["audit", p, "--benchmark", "col:cash", *FAST])
+    print("RC", rc, "ERR:", capsys.readouterr().err[:400])

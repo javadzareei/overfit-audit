@@ -62,7 +62,8 @@ overfit-audit audit trials.csv --benchmark 0.0008
 
 The benchmark column does not count as a strategy, and with `--values equity` it is converted like
 the other columns. DSR and PBO use the returns as given, also with a benchmark; a Sharpe-ratio test
-of the audited rule against the benchmark series is added when the benchmark is a column. The
+of the audited rule against the benchmark series is added when the benchmark is a column. A
+constant column such as a cash return works as a benchmark even without `--drop-flat`. The
 browser page does not have this option yet; in Python, `audit(returns, benchmark=market)` does the
 same thing.
 
