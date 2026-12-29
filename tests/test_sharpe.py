@@ -269,3 +269,129 @@ def test_normal_moment_defaults() -> None:
     assert S.sharpe_std_error(0.5, 10) == S.sharpe_std_error(0.5, 10, **normal)
     assert S.psr_from_stats(0.5, 10) == S.psr_from_stats(0.5, 10, **normal)
     assert S.dsr_from_stats(0.5, 10, 4, 0.04) == S.dsr_from_stats(0.5, 10, 4, 0.04, **normal)
+
+
+
+# ---------------------------------------------------------------- haircut Sharpe
+def test_haircut_paper_example() -> None:
+    # Harvey and Liu (2015), section 2.2: 20 years of monthly returns
+    # (T = 240), annual Sharpe ratio 0.75, N = 200 tests. The paper reports a
+    # single-test p-value of 0.0008, a multiple-testing p-value of 0.15 and an
+    # adjusted annual Sharpe ratio of 0.32, a cut of about 60 %. Its p-value
+    # is the normal one and its adjustment is the independent-tests formula
+    # 1 - (1 - p_S)^N; this module uses the t distribution of the paper's
+    # equation (3) and the Bonferroni adjustment, so the numbers differ a
+    # little: p = 0.00093, adjusted p = 0.185, adjusted annual Sharpe 0.30.
+    sr_monthly = S.deannualise(0.75, 12)
+    result = S.haircut_sharpe_from_stats(sr_monthly, 240, 200)
+    assert result.p_value == pytest.approx(0.000926, abs=1e-6)
+    assert result.adjusted_p_value == pytest.approx(0.185, abs=1e-3)
+    assert S.annualise(result.haircut_sharpe, 12) == pytest.approx(0.297, abs=1e-3)
+    assert result.haircut == pytest.approx(0.604, abs=1e-3)
+    assert float(result) == result.haircut_sharpe
+
+
+def test_haircut_six_strategies_example() -> None:
+    # Harvey and Liu (2015), section 3: six strategies with ordered p-values
+    # (0.005, 0.009, 0.0128, 0.0135, 0.045, 0.06). Bonferroni adjusts them to
+    # (0.03, 0.054, 0.0768, 0.081, 0.270, 0.36), Holm to
+    # (0.03, 0.045, 0.0512, 0.0512, 0.09, 0.09) and BHY, with c(6) = 2.45, to
+    # (0.0496, 0.0496, 0.0496, 0.0496, 0.06, 0.06). Feed Sharpe ratios whose
+    # two-sided t p-values at T = 240 are those numbers, shuffled, and check
+    # the adjusted p-values come back in the input order.
+    p_values = np.array([0.005, 0.009, 0.0128, 0.0135, 0.045, 0.06])
+    sharpes = stats.t.isf(p_values / 2, 239) / math.sqrt(240)
+    order = [2, 0, 5, 1, 4, 3]
+    shuffled = sharpes[order]
+    expected = {
+        "bonferroni": [0.03, 0.054, 0.0768, 0.081, 0.270, 0.36],
+        "holm": [0.03, 0.045, 0.0512, 0.0512, 0.09, 0.09],
+        "bhy": [0.0496125, 0.0496125, 0.0496125, 0.0496125, 0.06, 0.06],
+    }
+    for method, adjusted in expected.items():
+        results = S.haircut_sharpe_ratios(shuffled, 240, method=method)  # type: ignore[arg-type]
+        got = [r.adjusted_p_value for r in results]
+        want = [adjusted[i] for i in order]
+        assert got == pytest.approx(want, abs=1e-9), method
+        assert [r.sharpe for r in results] == pytest.approx(list(shuffled))
+
+
+def test_haircut_no_trials_no_cut() -> None:
+    result = S.haircut_sharpe_from_stats(0.2, 240, 1)
+    assert result.haircut_sharpe == pytest.approx(0.2)
+    assert result.haircut == pytest.approx(0.0, abs=1e-12)
+    (only,) = S.haircut_sharpe_ratios([0.2], 240, method="bhy")
+    assert only.haircut_sharpe == pytest.approx(0.2)
+
+
+def test_haircut_marginal_cut_heavier_than_large() -> None:
+    # The point of the paper: the haircut is not a flat percentage.
+    small = S.haircut_sharpe_from_stats(S.deannualise(0.4, 12), 240, 50)
+    large = S.haircut_sharpe_from_stats(S.deannualise(1.5, 12), 240, 50)
+    assert small.haircut > 0.5
+    assert large.haircut < 0.25
+    assert small.haircut > large.haircut
+
+
+def test_haircut_holm_best_equals_bonferroni_and_bhy_needs_family() -> None:
+    bonferroni = S.haircut_sharpe_from_stats(0.2, 240, 50, method="bonferroni")
+    holm = S.haircut_sharpe_from_stats(0.2, 240, 50, method="holm")
+    assert holm.adjusted_p_value == bonferroni.adjusted_p_value
+    assert holm.haircut_sharpe == bonferroni.haircut_sharpe
+    with pytest.raises(ValueError, match="haircut_sharpe_ratios"):
+        S.haircut_sharpe_from_stats(0.2, 240, 50, method="bhy")
+
+
+def test_haircut_family_ordering() -> None:
+    # Holm never cuts more than Bonferroni, trial by trial. BHY is not
+    # ordered against either: with the c(M) factor it can cut the best trial
+    # more than Holm does (as in the paper's six-strategy example, where BHY
+    # adjusts the smallest p-value to 0.0496 against Holm's 0.03).
+    sharpes = [0.30, 0.25, 0.20, 0.10, 0.05, 0.0, -0.10]
+    bonferroni = S.haircut_sharpe_ratios(sharpes, 240, method="bonferroni")
+    holm = S.haircut_sharpe_ratios(sharpes, 240, method="holm")
+    for bonf, holm_result in zip(bonferroni, holm, strict=True):
+        assert bonf.adjusted_p_value >= holm_result.adjusted_p_value
+        assert abs(bonf.haircut_sharpe) <= abs(holm_result.haircut_sharpe)
+
+
+def test_haircut_sign_and_zero() -> None:
+    negative = S.haircut_sharpe_from_stats(-0.2, 240, 50)
+    positive = S.haircut_sharpe_from_stats(0.2, 240, 50)
+    assert negative.haircut_sharpe == pytest.approx(-positive.haircut_sharpe)
+    assert negative.haircut == pytest.approx(positive.haircut)
+    zero = S.haircut_sharpe_from_stats(0.0, 240, 50)
+    assert zero.haircut_sharpe == 0.0
+    assert zero.haircut == 0.0
+    assert zero.adjusted_p_value == 1.0
+    # An adjusted p-value of 1 cuts the Sharpe ratio to exactly 0.
+    weak = S.haircut_sharpe_from_stats(0.01, 60, 10_000)
+    assert weak.adjusted_p_value == 1.0
+    assert weak.haircut_sharpe == 0.0
+    assert weak.haircut == 1.0
+
+
+def test_haircut_ties_get_same_adjustment() -> None:
+    for method in ("bonferroni", "holm", "bhy"):
+        results = S.haircut_sharpe_ratios(  # type: ignore[arg-type]
+            [0.2, 0.2, 0.1], 240, method=method
+        )
+        assert results[0].adjusted_p_value == results[1].adjusted_p_value, method
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda: S.haircut_sharpe_from_stats(0.2, 1, 10),
+        lambda: S.haircut_sharpe_from_stats(0.2, 240, 0),
+        lambda: S.haircut_sharpe_from_stats(0.2, 240, True),
+        lambda: S.haircut_sharpe_from_stats(math.inf, 240, 10),
+        lambda: S.haircut_sharpe_from_stats(0.2, 240, 10, method="bh"),  # type: ignore[arg-type]
+        lambda: S.haircut_sharpe_ratios([], 240),
+        lambda: S.haircut_sharpe_ratios([0.2, math.nan], 240),
+        lambda: S.haircut_sharpe_ratios([0.2], 1),
+    ],
+)
+def test_haircut_rejects_bad_inputs(call) -> None:  # type: ignore[no-untyped-def]
+    with pytest.raises(ValueError):
+        call()
