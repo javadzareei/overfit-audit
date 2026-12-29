@@ -395,3 +395,22 @@ def test_haircut_ties_get_same_adjustment() -> None:
 def test_haircut_rejects_bad_inputs(call) -> None:  # type: ignore[no-untyped-def]
     with pytest.raises(ValueError):
         call()
+
+
+def test_haircut_tiny_p_value_stays_finite() -> None:
+    # Adjusted p-value below about 2e-16: 1 - p / 2 rounds to 1 in float64,
+    # so the inverse t must be taken in the lower tail, not the upper.
+    result = S.haircut_sharpe_from_stats(0.55, 240, 10)
+    assert 0.0 < result.adjusted_p_value < 2e-16
+    assert math.isfinite(result.haircut_sharpe)
+    assert 0.0 < result.haircut_sharpe < 0.55
+    assert 0.0 < result.haircut < 1.0
+
+
+def test_haircut_p_value_one_is_full_haircut() -> None:
+    # A Sharpe ratio so small that its p-value rounds to exactly 1 has no
+    # evidence behind it, even with a single trial.
+    result = S.haircut_sharpe_from_stats(1e-17, 100, 1)
+    assert result.p_value == 1.0
+    assert result.haircut_sharpe == 0.0
+    assert result.haircut == 1.0
