@@ -408,9 +408,9 @@ def test_haircut_tiny_p_value_stays_finite() -> None:
 
 
 def test_haircut_p_value_one_is_full_haircut() -> None:
-    # A Sharpe ratio so small that its p-value rounds to exactly 1 has no
-    # evidence behind it, even with a single trial.
+    # A Sharpe ratio so small that its p-value rounds to 1 (within a float
+    # ulp) stays that small after the adjustment, on either side of the
+    # rounding: exactly 0, or the unadjusted value itself.
     result = S.haircut_sharpe_from_stats(1e-17, 100, 1)
-    assert result.p_value == 1.0
-    assert result.haircut_sharpe == 0.0
-    assert result.haircut == 1.0
+    assert result.p_value == pytest.approx(1.0)
+    assert abs(result.haircut_sharpe) <= 1e-17

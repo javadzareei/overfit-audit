@@ -664,7 +664,7 @@ def _haircut_result(
         # tail entirely once the adjusted p-value is below about 2e-16.
         t_adjusted = -float(special.stdtrit(n_obs - 1.0, adjusted / 2.0))
         haircut_sharpe = math.copysign(t_adjusted / math.sqrt(n_obs), sr)
-    haircut = 1.0 - haircut_sharpe / sr if sr != 0.0 else 0.0
+    haircut = 1.0 - haircut_sharpe / sr if sr else 0.0
     return HaircutSharpe(
         sharpe=sr,
         haircut_sharpe=haircut_sharpe,
