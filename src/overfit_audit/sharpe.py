@@ -649,7 +649,12 @@ def _adjust_p_values(p_values: np.ndarray, method: str) -> np.ndarray:
 def _haircut_result(
     sr: float, n_obs: float, n_trials: float, method: str, p_value: float, adjusted: float
 ) -> HaircutSharpe:
-    if adjusted <= 0.0:
+    if adjusted == p_value:
+        # No adjustment (one trial, or the largest p-value under BHY): keep the
+        # Sharpe ratio exactly instead of round-tripping it through the
+        # inverse t distribution, which leaves a haircut of about 1e-11.
+        haircut_sharpe = sr
+    elif adjusted <= 0.0:
         # The p-value underflowed to 0: no haircut is measurable in float64.
         haircut_sharpe = sr
     elif adjusted >= 1.0:
