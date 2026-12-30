@@ -31,6 +31,7 @@ data snooping. Econometrica 73(4), 1237-1282.
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Hashable
 from dataclasses import asdict, dataclass
 from typing import Any, Literal, TypeAlias
@@ -43,7 +44,12 @@ from overfit_audit._explain import _constant_half_note, explain
 from overfit_audit._json import _json_float
 from overfit_audit._resample import as_rng
 from overfit_audit._table import _names
-from overfit_audit._validation import as_returns_2d, looks_like_levels, refuse_disorder
+from overfit_audit._validation import (
+    as_returns_2d,
+    looks_like_levels,
+    on_its_side,
+    refuse_disorder,
+)
 from overfit_audit.bootstrap import (
     RealityCheckResult,
     SPAResult,
@@ -614,6 +620,7 @@ def audit(
     returns : array-like, pandas.Series, or pandas.DataFrame
         Per-period returns in chronological order, shape ``(T, N)`` (or ``(T,)``
         for one trial). DataFrame column labels are preserved as trial names.
+        A table that looks like it has trials in its rows gets a ``UserWarning``.
     selected : Hashable or int, optional
         Zero-based column position for integer values, even when the
         DataFrame has integer labels. Other values select by column label.
@@ -725,6 +732,8 @@ def audit(
     refuse_disorder(returns)
     matrix = as_returns_2d(returns, min_obs=3)
     n_obs, n_cols = matrix.shape
+    if (message := on_its_side(returns, benchmark)) is not None:
+        warnings.warn(message, UserWarning, stacklevel=2)
     if values is None:
         _refuse_levels(returns, matrix)
 

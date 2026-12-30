@@ -16,6 +16,14 @@ them in the same time order. Put all trials and the
 benchmark on the same return units and observation frequency. Inputs must be
 finite, and both trial returns and their differentials must vary.
 
+A table on its side, with trials in rows and periods in columns, is a valid matrix
+too, so the tests run and answer another question. `reality_check`, `spa`, `stepm`
+and `audit` warn when the column names are dates, when there are at least ten times
+as many columns as rows, or when there are fewer than 30 rows and more columns than
+that. Other tables on their side pass without a warning, and a benchmark given as a
+series turns the check off, because it must have one value per row. Use `table.T` to
+turn a table.
+
 The stationary bootstrap samples all columns together. Each next row starts a
 new block at a uniform random row with probability $1/L$. Otherwise it
 continues to the next row, wrapping around the end of the sample. The expected

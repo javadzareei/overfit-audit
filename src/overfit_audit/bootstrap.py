@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import sys
 import warnings
 from collections.abc import Hashable, Iterator
 from dataclasses import asdict, dataclass
@@ -14,7 +15,12 @@ from numpy.typing import ArrayLike
 from scipy.signal import correlate
 
 from overfit_audit._resample import _index_batches, as_rng, stationary_bootstrap_indices
-from overfit_audit._validation import as_returns_1d, as_returns_2d, refuse_disorder
+from overfit_audit._validation import (
+    as_returns_1d,
+    as_returns_2d,
+    on_its_side,
+    refuse_disorder,
+)
 
 __all__ = [
     "RealityCheckResult",
@@ -412,7 +418,9 @@ def reality_check(
     Parameters
     ----------
     returns : array-like or pandas DataFrame
-        A time-ordered matrix of returns or a single trial series.
+        A time-ordered matrix of returns with one row per period and one
+        column per trial, or a single trial series. A table that looks like
+        it is on its side gets a ``UserWarning``.
     benchmark : float or array-like, default 0.0
         Benchmark return per period, given as a scalar or a series of the
         same length as returns. When both returns and benchmark carry a
@@ -451,6 +459,7 @@ def reality_check(
     89(428), 1303-1313.
     """
     means, centered, length, names = _prepare(returns, benchmark, n_boot, mean_block)
+    _warn_on_its_side(returns, benchmark)
     _, exponent = np.frexp(np.max(np.abs(centered)))
     draws = _bootstrap_means(np.ldexp(centered, -exponent), n_boot, length, seed)
     max_mean = float(means.max())
@@ -475,7 +484,9 @@ def spa(
     Parameters
     ----------
     returns : array-like or pandas DataFrame
-        A time-ordered matrix of returns or a single trial series.
+        A time-ordered matrix of returns with one row per period and one
+        column per trial, or a single trial series. A table that looks like
+        it is on its side gets a ``UserWarning``.
     benchmark : float or array-like, default 0.0
         Benchmark return per period, given as a scalar or a series of the
         same length as returns. When both returns and benchmark carry a
@@ -528,6 +539,7 @@ def spa(
     The stationary bootstrap, JASA 89(428), 1303-1313.
     """
     means, centered, length, names = _prepare(returns, benchmark, n_boot, mean_block)
+    _warn_on_its_side(returns, benchmark)
     observed, draws, ratios = _studentized(means, centered, n_boot, length, seed, studentize)
     boundary = -math.sqrt(max(0.0, 2.0 * math.log(math.log(centered.shape[0]))))
     statistic = max(0.0, float(observed.max()))
@@ -554,7 +566,9 @@ def stepm(
     Parameters
     ----------
     returns : array-like or pandas DataFrame
-        A time-ordered matrix of returns or a single trial series.
+        A time-ordered matrix of returns with one row per period and one
+        column per trial, or a single trial series. A table that looks like
+        it is on its side gets a ``UserWarning``.
     benchmark : float or array-like, default 0.0
         Benchmark return per period, given as a scalar or a series of the
         same length as returns. When both returns and benchmark carry a
@@ -611,6 +625,7 @@ def stepm(
     if not 0.0 < alpha < 1.0:
         raise ValueError("alpha must be strictly between 0 and 1")
     means, centered, length, names = _prepare(returns, benchmark, n_boot, mean_block)
+    _warn_on_its_side(returns, benchmark)
     if n_boot < 1000:
         warnings.warn(
             "StepM with n_boot < 1000 may produce noisy bootstrap quantile estimates.",
@@ -674,6 +689,17 @@ def _align_benchmark(
             f"period(s) have no {name} and {len(extra)} {name} period(s) have no return"
         )
     return benchmark.reindex(returns.index)
+
+
+def _warn_on_its_side(returns: _Returns, benchmark: _Benchmark) -> None:
+    """Warn the caller of a test about a table with trials in its rows.
+
+    ``audit()`` looks at its table itself, so that it warns once and not three times.
+    """
+    if sys._getframe(2).f_globals.get("__name__") == "overfit_audit.report":
+        return
+    if (message := on_its_side(returns, benchmark)) is not None:
+        warnings.warn(message, UserWarning, stacklevel=3)
 
 
 def _prepare(
