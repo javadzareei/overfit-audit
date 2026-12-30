@@ -71,9 +71,16 @@ For the selected trial $s$ with per-period returns $r_{1,s}, \dots, r_{T,s}$:
    N_{\mathrm{eff,scaled}} = N_{\mathrm{eff}} \cdot \frac{n_{\mathrm{trials}}}{N}.
    $$
 
-   This line is always marked as optimistic when `N` is not much smaller than
-   `T`; the plain-language notes are driven by the primary raw-`n_trials` DSR.
-   It also counts a long and a short version of the same rule as one trial; see
+   This line is always marked as optimistic when the trials are related. Their
+   Sharpe ratios already lie close together, which lowers the bar, and the
+   smaller count lowers it a second time: for 20 trials without skill and a
+   correlation of 0.6 over 250 periods, the best reached a Sharpe ratio of 0.076
+   per period on average. The raw count expects 0.074, the effective count
+   0.029. These are averages over 1,500 simulated searches with seed 0
+   ([the script](https://github.com/javadzareei/overfit-audit/pull/206#discussion_r5097805503));
+   a test checks the same order with 60 searches. The plain-language notes use
+   the raw-`n_trials` DSR. The effective count also takes a long and a short
+   version of the same rule as one trial; see
    [trials.md](trials.md#long-and-short-versions-of-the-same-rule).
 5. **Probability of backtest overfitting**: `overfit_audit.pbo.cscv` with
    `n_blocks=pbo_blocks`, or `None` with an explanatory `pbo_note` when
