@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-28
+
+You can now build the SPA and StepM input table directly from per-observation losses, use the stricter
+`studentize="resample"` option from `audit()` and the command line, and audit a CSV file in the browser.
+Bootstrap runs are faster. A few inputs that used to be read silently are now refused or reported, listed under
+"Fixed".
+
+### Added
+
+- `score_differences()` in `overfit_audit.bootstrap` builds the score-difference table for Reality Check, SPA and
+  StepM from a losses table, a benchmark loss per observation, and optional group labels for observations that
+  belong together. It averages within each group and refuses inputs it cannot line up safely: mismatched pandas
+  indexes, missing group labels, and groups that return after another group has started.
+  Guide: [docs/bootstrap.md](docs/bootstrap.md).
+- `audit()` and the command line accept `studentize="resample"` for the SPA and StepM tests, and `explain()` says
+  which option was used and when to switch.
+- A documentation site built from `docs/`, including a page that audits a CSV file in the browser.
+- The package now ships its inline type hints (`py.typed`).
+
+### Changed
+
+- Bootstrap index drawing works in larger batches, so Reality Check, SPA and StepM runs are faster.
+- When no SPA resample reaches the observed statistic, the wording no longer implies an impossible result.
+- `--periods-per-year` values that do not fit the dates are called out instead of passing silently.
+
+### Fixed
+
+- CPCV embargo now starts after the last test label ends.
+- Masked and complex returns are rejected before float conversion instead of being read as plain numbers.
+- Walk-forward folds emptied by label overlap are identified, and PBO is skipped with a note when one variant is
+  constant in a half; constant trials are named with purge too.
+- A corrupt Freqtrade zip export raises `ValueError`, and CSV validation errors name the first nonnumeric value.
+
 ## [0.8.0] - 2026-12-24
 
 You can now see how often luck passes each check, make the SPA and StepM tests much harder to fool in short histories,
@@ -316,7 +349,8 @@ First public release.
 - Module documentation under `docs/`, quick-start example
   `examples/quickstart.py`, `CONTRIBUTING.md`, and `CITATION.cff`.
 
-[Unreleased]: https://github.com/javadzareei/overfit-audit/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/javadzareei/overfit-audit/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/javadzareei/overfit-audit/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/javadzareei/overfit-audit/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/javadzareei/overfit-audit/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/javadzareei/overfit-audit/compare/v0.5.0...v0.6.0
