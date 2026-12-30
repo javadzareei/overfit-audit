@@ -67,7 +67,7 @@ def test_audit_strong_edge_detected() -> None:
     md = res.to_markdown()
     assert "| Check | Value | Details |" in md
     assert "strat_4" in md
-    assert "optimistic when N is not much smaller than T" in md
+    assert "optimistic when the trials are related" in md
     assert f"DSR (n_trials={n_trials})" in md
 
     payload = res.to_dict()
@@ -98,7 +98,7 @@ def test_audit_pure_noise_and_extra_n_trials() -> None:
 
     md = res_more.to_markdown()
     assert "300 no-skill trials" in md
-    assert "optimistic when N is not much smaller than T" in md
+    assert "optimistic when the trials are related" in md
 
 
 def test_audit_selected_by_name_and_index() -> None:
@@ -337,3 +337,18 @@ def test_values_returns_turns_the_check_off() -> None:
 def test_audit_refuses_unknown_values_option() -> None:
     with pytest.raises(ValueError, match="values must be 'returns' or None, got 'equity'"):
         audit(_noise(), values="equity")  # type: ignore[arg-type]
+
+
+def test_the_effective_count_is_called_optimistic_for_related_trials_and_is() -> None:
+    """The raw count expects about the best Sharpe ratio that related trials without skill reach."""
+    rng = np.random.default_rng(0)
+    best, raw, effective = [], [], []
+    for _ in range(60):
+        shared, own = rng.normal(size=(250, 1)), rng.normal(size=(250, 20))
+        report = audit(np.sqrt(0.6) * shared + np.sqrt(0.4) * own, n_boot=20, pbo_blocks=4)
+        best.append(report.sharpe)
+        raw.append(report.dsr.sr0)
+        effective.append(report.dsr_effective.sr0)
+        assert not any("Effective-N" in note for note in report.notes)
+    assert np.mean(raw) == pytest.approx(np.mean(best), rel=0.35)
+    assert np.mean(effective) < 0.6 * np.mean(raw)
