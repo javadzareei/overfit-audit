@@ -20,7 +20,7 @@ A table on its side, with trials in rows and periods in columns, is a valid matr
 too, so the tests run and answer another question. `reality_check`, `spa`, `stepm`
 and `audit` warn when the column names are dates, when there are at least ten times
 as many columns as rows, or when there are fewer than 30 rows and more columns than
-that. Other tables on their side pass without a warning, and a benchmark given as a
+rows. Other tables on their side pass without a warning, and a benchmark given as a
 series turns the check off, because it must have one value per row. Use `table.T` to
 turn a table.
 
