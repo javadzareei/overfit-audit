@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use overfit-audit in your research or workflow, please cite it using this metadata."
 title: "overfit-audit"
 version: "0.9.0"
-date-released: "2026-12-28"
+date-released: "2026-12-30"
 repository-code: "https://github.com/javadzareei/overfit-audit"
 license: "MIT"
 type: software
