@@ -173,6 +173,8 @@ def on_its_side(returns: Any, benchmark: Any) -> str | None:
 
 
 def _all_dates(labels: pd.Index) -> bool:
+    if len(labels) < 2:  # one column cannot show that the trials are in the rows
+        return False
     if isinstance(labels, (pd.DatetimeIndex, pd.PeriodIndex)):
         return True
-    return len(labels) > 1 and all(isinstance(label, datetime.date) for label in labels)
+    return all(isinstance(label, datetime.date) for label in labels)

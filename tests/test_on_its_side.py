@@ -67,6 +67,16 @@ def test_ordinary_shapes_stay_quiet(test, shape: tuple[int, int]) -> None:
         test(table, n_boot=20, seed=0)
 
 
+@pytest.mark.parametrize("test", [*TESTS, audit])
+def test_one_column_named_by_a_date_stays_quiet(test) -> None:
+    day = pd.to_datetime(["2024-01-01"])
+    values = np.random.default_rng(3).normal(size=(636, 1))
+    for columns in (day, day.to_period("D"), [day[0].date()]):
+        with warnings.catch_warnings():
+            warnings.filterwarnings("error", message=f".*{ON_ITS_SIDE}")
+            test(pd.DataFrame(values, columns=columns), n_boot=50, seed=0)
+
+
 @pytest.mark.parametrize("shape", [(60, 600), (29, 30)])
 def test_the_two_limits(shape: tuple[int, int]) -> None:
     with pytest.warns(UserWarning, match=ON_ITS_SIDE):
