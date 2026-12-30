@@ -7,16 +7,33 @@ says what to fix.
 
 from __future__ import annotations
 
+import datetime
 from typing import Any
 
 import numpy as np
+import pandas as pd
 from numpy.typing import ArrayLike, NDArray
 
-__all__ = ["as_p_values_1d", "as_returns_1d", "as_returns_2d", "looks_like_levels"]
+__all__ = [
+    "as_p_values_1d",
+    "as_returns_1d",
+    "as_returns_2d",
+    "looks_like_levels",
+    "refuse_disorder",
+]
 
 
 # Relative to the mean so changing return units does not change the decision.
 SHARPE_REL_TOL = 1e-12
+
+
+def _real_returns(returns: Any, name: str) -> NDArray[np.float64]:
+    """Check for information that a cast to float64 would discard."""
+    if np.ma.is_masked(returns):
+        raise ValueError(f"{name} must not contain masked values")
+    if np.iscomplexobj(returns):
+        raise ValueError(f"{name} must contain only real numbers")
+    return np.asarray(returns, dtype=np.float64)
 
 
 def as_returns_1d(returns: Any, *, name: str = "returns", min_obs: int = 2) -> np.ndarray:
@@ -25,7 +42,7 @@ def as_returns_1d(returns: Any, *, name: str = "returns", min_obs: int = 2) -> n
     Accepts lists, NumPy arrays and pandas Series. A 2-D input with a single
     column is flattened; any other shape is refused.
     """
-    arr = np.asarray(returns, dtype=np.float64)
+    arr = _real_returns(returns, name)
     if arr.ndim == 2 and 1 in arr.shape:
         arr = arr.reshape(-1)
     if arr.ndim != 1:
@@ -45,7 +62,7 @@ def as_returns_2d(returns: Any, *, name: str = "returns", min_obs: int = 2) -> n
 
     A 1-D input is treated as a single trial (one column).
     """
-    arr = np.asarray(returns, dtype=np.float64)
+    arr = _real_returns(returns, name)
     if arr.ndim == 1:
         arr = arr[:, None]
     if arr.ndim != 2:
@@ -97,3 +114,67 @@ def looks_like_levels(values: np.ndarray) -> bool:
     centred = values - values.mean()
     total = float(centred @ centred)
     return total > 0 and float(centred[1:] @ centred[:-1]) / total > 0.75
+
+
+def refuse_disorder(returns: Any) -> None:
+    """Refuse a pandas input whose time index has repeated labels or is out of order.
+
+    ``audit``, ``cscv``, ``reality_check``, ``spa`` and ``stepm`` need rows in
+    order of time, oldest first. Shuffled rows destroy the autocorrelation that
+    the block bootstrap keeps, and repeated dates make the sample look longer
+    than it is. A missing date (NaT) is refused with its own message. Only a
+    ``DatetimeIndex`` or ``PeriodIndex`` is checked: other
+    labels, such as trade numbers after a ``groupby``, say nothing about time,
+    and NumPy arrays carry no dates.
+    """
+    if not isinstance(returns, (pd.Series, pd.DataFrame)):
+        return
+    index = returns.index
+    if not isinstance(index, (pd.DatetimeIndex, pd.PeriodIndex)):
+        return
+    missing = int(index.isna().sum())
+    if missing:
+        raise ValueError(
+            f"the index has {missing} missing date(s); drop those rows or fill in "
+            "their dates before calling"
+        )
+    if not index.is_unique:
+        raise ValueError(
+            "the index has repeated dates, which makes the sample look longer than it is; "
+            "add up the rows of one day (groupby(level=0).sum() for returns) or drop the "
+            "repeats before calling"
+        )
+    if len(index) > 1 and not index.is_monotonic_increasing:
+        raise ValueError(
+            "rows must be in time order, oldest first; sort the input with "
+            "returns.sort_index() before calling"
+        )
+
+
+def on_its_side(returns: Any, benchmark: Any) -> str | None:
+    """Say why ``returns`` looks like it has trials in its rows, or return ``None``.
+
+    A table on its side is a valid matrix, so the tests would run and answer a different
+    question. The sign is dates as column names, or far more columns than rows. A benchmark
+    series with one value per row settles the matter: the rows are periods.
+    """
+    if np.ndim(returns) != 2 or np.ndim(benchmark) > 0:
+        return None
+    n_rows, n_columns = np.shape(returns)
+    advice = (
+        "The tests need one row per period (or match) and one column per trial. If the table is "
+        "on its side, turn it with returns.T, because the p-values answer another question."
+    )
+    if isinstance(returns, pd.DataFrame) and _all_dates(returns.columns):
+        return f"The column names of returns are dates. {advice}"
+    if n_columns >= 10 * n_rows or (n_rows < 30 and n_columns > n_rows):
+        return f"returns has {n_columns} columns and only {n_rows} rows. {advice}"
+    return None
+
+
+def _all_dates(labels: pd.Index) -> bool:
+    if len(labels) < 2:  # one column cannot show that the trials are in the rows
+        return False
+    if isinstance(labels, (pd.DatetimeIndex, pd.PeriodIndex)):
+        return True
+    return all(isinstance(label, datetime.date) for label in labels)

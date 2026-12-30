@@ -153,6 +153,16 @@ def test_walk_forward_accepts_bool_anchored(anchored: bool) -> None:
     assert wf.anchored is bool(anchored)
 
 
+def test_walk_forward_identifies_the_fold_emptied_by_labels() -> None:
+    ends = np.arange(15)
+    ends[5:10] = 10
+    folds = WalkForward(5, 5).split(np.zeros(15), label_end=ends)
+    train, _ = next(folds)
+    np.testing.assert_array_equal(train, np.arange(5))
+    with pytest.raises(ValueError, match="fold 2.*label_end.*no training rows"):
+        next(folds)
+
+
 def _overlapping_label_ends(n_obs: int, seed: int) -> np.ndarray:
     rng = np.random.default_rng(seed)
     rows = np.arange(n_obs)
@@ -181,19 +191,36 @@ def test_walk_forward_label_end_purge_drops_exactly_overlapping_rows(
         np.testing.assert_array_equal(train, expected)
 
 
-@pytest.mark.parametrize(("purge", "embargo"), [(0, 0), (1, 2)])
+@pytest.mark.parametrize(("purge", "embargo"), [(0, 0), (1, 2), (0, 4)])
 def test_cpkf_label_end_purge_drops_exactly_overlapping_rows(purge: int, embargo: int) -> None:
     n_obs = 42
     ends = _overlapping_label_ends(n_obs, seed=13)
     cv = CombinatorialPurgedKFold(n_groups=6, n_test_groups=2, purge=purge, embargo=embargo)
     X = np.zeros(n_obs)
+    groups = np.array_split(np.arange(n_obs), 6)
 
-    for (train, test), (plain_train, plain_test) in zip(
-        cv.split(X, label_end=ends), cv.split(X), strict=True
+    for selected, (train, test), (plain_train, plain_test) in zip(
+        combinations(range(6), 2),
+        cv.split(X, label_end=ends),
+        cv.split(X),
+        strict=True,
     ):
         np.testing.assert_array_equal(test, plain_test)
         expected = [i for i in plain_train if not _spans_overlap(ends, i, test)]
+        for group_index in selected:
+            group = groups[group_index]
+            last_label_end = int(np.max(ends[group[0] : group[-1] + 1]))
+            expected = [i for i in expected if not (int(group[-1]) < i <= last_label_end + embargo)]
         np.testing.assert_array_equal(train, expected)
+
+
+@pytest.mark.parametrize(("embargo", "first_train_row"), [(0, 15), (3, 18), (5, 20), (8, 23)])
+def test_cpkf_label_end_embargo_starts_after_last_label(embargo: int, first_train_row: int) -> None:
+    ends = np.minimum(np.arange(30) + 5, 29)
+    cv = CombinatorialPurgedKFold(3, 1, embargo=embargo)
+    train, test = next(cv.split(np.zeros(30), label_end=ends))
+    np.testing.assert_array_equal(test, np.arange(10))
+    np.testing.assert_array_equal(train, np.arange(first_train_row, 30))
 
 
 def test_label_end_equal_to_the_row_changes_nothing() -> None:

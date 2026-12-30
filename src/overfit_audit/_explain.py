@@ -21,6 +21,28 @@ PBO_BAR = 0.50
 P_VALUE_BAR = 0.05
 _WIDTH = 88
 
+# audit() writes this into pbo_note when PBO is skipped because a variant is constant in a half;
+# explain() and --strict tell that reason apart from too few rows by it.
+_CONSTANT_HALF = "did not vary in at least one half of the rows that PBO compares"
+_SKIPPED = "PBO skipped: "
+
+
+def _constant_half_names(note: str | None) -> str | None:
+    """Return the quoted names in a PBO note for a constant half, or ``None`` for another note."""
+    if note is None or not note.startswith(_SKIPPED) or f" {_CONSTANT_HALF}" not in note:
+        return None
+    return note[len(_SKIPPED) : note.index(f" {_CONSTANT_HALF}")]
+
+
+def _constant_half_note(names: list[str]) -> str:
+    shown = ", ".join(repr(name) for name in names[:5])
+    more = f" and {len(names) - 5} more" if len(names) > 5 else ""
+    return (
+        f"{_SKIPPED}{shown}{more} {_CONSTANT_HALF}, for example with no trades there, so no "
+        "Sharpe ratio exists for that half."
+    )
+
+
 LIMITS = (
     "It does not predict or guarantee future results. Meeting every bar means that luck in the "
     "search is an unlikely explanation, not that the strategy will make money.",
@@ -42,9 +64,9 @@ def _fill(text: str, first: str = "", rest: str = "") -> str:
     )
 
 
-def _percent(share: float) -> str:
-    """Whole percent, but never a rounded 0% or 100% for something in between."""
-    if 0.0 < share < 0.01:
+def _percent(share: float, *, exact_zero: bool = True) -> str:
+    """Reserve 0% for exact counts, such as the fraction of overfit splits."""
+    if share < 0.01 and (share > 0.0 or not exact_zero):
         return "less than 1%"
     if 0.99 < share < 1.0:
         return "more than 99%"
@@ -195,6 +217,18 @@ def explain(report: AuditReport, *, periods_per_year: float | None = None) -> st
                 "  ",
             )
         )
+    elif compares_variants and _constant_half_names(report.pbo_note) is not None:
+        lines.append(
+            _fill(
+                "PBO (probability of backtest overfitting) was skipped, because "
+                f"{_constant_half_names(report.pbo_note)} did not vary in one half of the rows "
+                "that it compares, for example with no trades there. A Sharpe ratio does not "
+                "exist for that half. Fewer blocks often do not help. DSR, SPA and StepM still "
+                "count every variant.",
+                "- ",
+                "  ",
+            )
+        )
     elif compares_variants and report.pbo_note is not None:
         lines.append(
             _fill(
@@ -211,7 +245,7 @@ def explain(report: AuditReport, *, periods_per_year: float | None = None) -> st
             _fill(
                 f"SPA (Hansen's test). If {subject} better than the benchmark (a return of 0 "
                 "unless you set another), a result at least this good would still come up in "
-                f"{_percent(spa_p)} of cases."
+                f"{_percent(spa_p, exact_zero=False)} of cases."
                 + (
                     ' SPA and StepM used the more careful studentize="resample" here.'
                     if report.studentize == "resample"

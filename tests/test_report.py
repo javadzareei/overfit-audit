@@ -67,7 +67,7 @@ def test_audit_strong_edge_detected() -> None:
     md = res.to_markdown()
     assert "| Check | Value | Details |" in md
     assert "strat_4" in md
-    assert "optimistic when N is not much smaller than T" in md
+    assert "optimistic when the trials are related" in md
     assert f"DSR (n_trials={n_trials})" in md
 
     payload = res.to_dict()
@@ -98,7 +98,7 @@ def test_audit_pure_noise_and_extra_n_trials() -> None:
 
     md = res_more.to_markdown()
     assert "300 no-skill trials" in md
-    assert "optimistic when N is not much smaller than T" in md
+    assert "optimistic when the trials are related" in md
 
 
 def test_audit_selected_by_name_and_index() -> None:
@@ -151,6 +151,26 @@ def test_markdown_reports_dropped_pbo_rows(rows: int) -> None:
         assert f"oldest rows dropped = {rows % 8}" in line
     else:
         assert "rows dropped" not in line
+
+
+def test_audit_skips_pbo_for_a_variant_that_is_constant_in_a_half() -> None:
+    # The example of the bug report: e starts to trade in row 330 of 640.
+    returns = pd.DataFrame(
+        np.random.default_rng(0).normal(0, 0.01, (640, 5)), columns=list("abcde")
+    )
+    returns.loc[:329, "e"] = 0.0
+    for blocks in (16, 8, 4):
+        res = audit(returns, n_boot=200, seed=1, pbo_blocks=blocks)
+        assert res.pbo is None
+        assert res.pbo_note is not None and res.pbo_note.startswith("PBO skipped: 'e' did not vary")
+        assert res.pbo_note in res.notes
+        assert 0.0 <= res.dsr.probability <= 1.0
+        assert 0.0 <= res.spa.p_consistent <= 1.0
+        assert res.stepm.alpha == 0.05
+    text = res.explain()
+    assert "was skipped, because 'e' did not vary" in text
+    assert "needs more rows" not in text
+    assert json.loads(json.dumps(res.to_dict()))["pbo_note"] == res.pbo_note
 
 
 def test_audit_skips_pbo_when_short_or_single_column() -> None:
@@ -317,3 +337,18 @@ def test_values_returns_turns_the_check_off() -> None:
 def test_audit_refuses_unknown_values_option() -> None:
     with pytest.raises(ValueError, match="values must be 'returns' or None, got 'equity'"):
         audit(_noise(), values="equity")  # type: ignore[arg-type]
+
+
+def test_the_effective_count_is_called_optimistic_for_related_trials_and_is() -> None:
+    """The raw count expects about the best Sharpe ratio that related trials without skill reach."""
+    rng = np.random.default_rng(0)
+    best, raw, effective = [], [], []
+    for _ in range(60):
+        shared, own = rng.normal(size=(250, 1)), rng.normal(size=(250, 20))
+        report = audit(np.sqrt(0.6) * shared + np.sqrt(0.4) * own, n_boot=20, pbo_blocks=4)
+        best.append(report.sharpe)
+        raw.append(report.dsr.sr0)
+        effective.append(report.dsr_effective.sr0)
+        assert not any("Effective-N" in note for note in report.notes)
+    assert np.mean(raw) == pytest.approx(np.mean(best), rel=0.35)
+    assert np.mean(effective) < 0.6 * np.mean(raw)

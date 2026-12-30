@@ -14,7 +14,7 @@
 `overfit-audit` answers that with the standard statistics from the backtest-overfitting literature
 (deflated Sharpe ratio, probability of backtest overfitting, White's Reality Check, Hansen's SPA,
 Romano-Wolf StepM), plus checks for look-ahead leaks and purged walk-forward splits. It needs only
-numpy, scipy and pandas. Status: alpha (`0.8.0`).
+numpy, scipy and pandas. Status: alpha (`0.9.0`).
 
 ```bash
 pip install overfit-audit
@@ -236,6 +236,8 @@ Conventions used across all modules:
   a winner ranked exactly at the median counts as overfit (`logit = 0`).
 - **Validation**: NaN, infinite values, constant series, and too-short inputs
   raise `ValueError` instead of being silently dropped or filled.
+  The return validators also reject masked values and complex numbers before
+  converting a vector or matrix to floats.
 - **Serialization**: report labels and lookahead values serialize NaN as JSON
   null and infinities as the strings "inf" and "-inf".
 

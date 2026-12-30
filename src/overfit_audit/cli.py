@@ -26,6 +26,7 @@ from overfit_audit._example import example_returns
 from overfit_audit._explain import DSR_BAR, P_VALUE_BAR, PBO_BAR
 from overfit_audit._gate import missed_bars
 from overfit_audit._table import ReturnsTable, read_returns
+from overfit_audit._validation import on_its_side
 from overfit_audit.report import AuditReport, audit
 from overfit_audit.sharpe import sharpe_std_error
 
@@ -34,7 +35,7 @@ __all__ = ["main"]
 _DOCS = "https://github.com/javadzareei/overfit-audit/blob/main/docs/command-line.md"
 _NO_SKILL = "no-skill"
 # Returns times bootstrap draws from which the audit takes more than about 15 seconds.
-_LARGE = 600_000_000
+_LARGE = 1_500_000_000
 # Below this many draws, stepm() warns that its cutoffs are noisy.
 _FEW_DRAWS = 1000
 # Options of the gate; those that need the returns of every variant come first.
@@ -206,7 +207,7 @@ def _parser() -> argparse.ArgumentParser:
         "--allow-skipped-pbo",
         action="store_const",
         const=True,
-        help="do not fail when there are too few rows for PBO",
+        help="do not fail when PBO was skipped: too few rows, or a variant constant in a half",
     )
     gate.add_argument(
         "--allow-small-sample",
@@ -365,9 +366,26 @@ def _audit(args: argparse.Namespace) -> int:
             f"Bootstrap draws: {args.n_boot}. That is fine for a first look, but the StepM result "
             "is noisy; use the default for the final answer."
         )
+    if on_its_side(table.returns, 0.0) is not None:
+        table.notes.append(
+            f"The file has {table.returns.shape[1]} strategies and only {table.returns.shape[0]} "
+            "rows. If it is on its side, with one strategy per row, turn it first: this answer is "
+            "about another question."
+        )
+    if (
+        args.periods_per_year is not None
+        and table.rows_per_year is not None
+        and abs(table.rows_per_year - args.periods_per_year) / args.periods_per_year > 0.25
+    ):
+        table.notes.append(
+            f"The dates have about {table.rows_per_year:,.0f} rows a year, and "
+            f"--periods-per-year says {args.periods_per_year:g}. "
+            f"The yearly figures below use {args.periods_per_year:g}."
+        )
     with warnings.catch_warnings():
-        # The note above says it in plain words.
+        # The notes above say it in plain words.
         warnings.filterwarnings("ignore", message="StepM with n_boot", category=UserWarning)
+        warnings.filterwarnings("ignore", message=r"returns has \d+ columns", category=UserWarning)
         report = audit(
             table.returns,
             selected=_position(args.selected, table),
