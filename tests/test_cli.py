@@ -858,6 +858,9 @@ def test_periods_per_year_note_goes_to_stderr_for_json_and_markdown(
     assert main(["audit", path, "--periods-per-year", "252", "--markdown", *FAST]) == 0
     captured = capsys.readouterr()
     assert "rows a year" not in captured.out
+    assert "about 12 rows a year" in captured.err
+
+
 # --benchmark
 
 def bull_market(n_obs: int = 120, n_rules: int = 4, seed: int = 3) -> pd.DataFrame:
@@ -977,10 +980,3 @@ def test_benchmark_column_is_the_only_column(
     text = refused(capsys, path, "--benchmark", "col:cash")
     assert "only column of returns" in text
 
-
-def test_zprobe_dbg(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    frame = bull_market()
-    frame["cash"] = 0.0
-    p = save(frame, tmp_path)
-    rc = main(["audit", p, "--benchmark", "col:cash", *FAST])
-    print("RC", rc, "ERR:", capsys.readouterr().err[:400])
