@@ -7,6 +7,7 @@ says what to fix.
 
 from __future__ import annotations
 
+import datetime
 from typing import Any
 
 import numpy as np
@@ -148,3 +149,32 @@ def refuse_disorder(returns: Any) -> None:
             "rows must be in time order, oldest first; sort the input with "
             "returns.sort_index() before calling"
         )
+
+
+def on_its_side(returns: Any, benchmark: Any) -> str | None:
+    """Say why ``returns`` looks like it has trials in its rows, or return ``None``.
+
+    A table on its side is a valid matrix, so the tests would run and answer a different
+    question. The sign is dates as column names, or far more columns than rows. A benchmark
+    series with one value per row settles the matter: the rows are periods.
+    """
+    if np.ndim(returns) != 2 or np.ndim(benchmark) > 0:
+        return None
+    n_rows, n_columns = np.shape(returns)
+    advice = (
+        "The tests need one row per period (or match) and one column per trial. If the table is "
+        "on its side, turn it with returns.T, because the p-values answer another question."
+    )
+    if isinstance(returns, pd.DataFrame) and _all_dates(returns.columns):
+        return f"The column names of returns are dates. {advice}"
+    if n_columns >= 10 * n_rows or (n_rows < 30 and n_columns > n_rows):
+        return f"returns has {n_columns} columns and only {n_rows} rows. {advice}"
+    return None
+
+
+def _all_dates(labels: pd.Index) -> bool:
+    if len(labels) < 2:  # one column cannot show that the trials are in the rows
+        return False
+    if isinstance(labels, (pd.DatetimeIndex, pd.PeriodIndex)):
+        return True
+    return all(isinstance(label, datetime.date) for label in labels)
