@@ -10,9 +10,18 @@ sizes directly into `overfit_audit`.
 
 ## Format compatibility
 
-The loaders and synthetic fixtures in `tests/fixtures/freqtrade/` follow the
-output schemas of `freqtrade/freqtrade` branch `develop`, version `2026.11-dev`,
-commit `fffb57865e6030b7f5154dbea1f35ac2d2d23b98`.
+The loaders follow the output schemas of Freqtrade's released tag `2026.11`.
+Two of the fixtures in `tests/fixtures/freqtrade/` (the backtest export and the
+hyperopt results) were produced by running the released `2026.11` itself; the
+older `2026-01-15` fixtures were written by hand, as the folder's README
+records. See the README for the commands and the totals.
+
+Compared against the released tag `2026.11` (by reading its source): a released
+`2026.11` stamps the same `fthypt_fileversion: 2` on every epoch line and writes
+two more keys that `load_hyperopt` does not read (`params_not_optimized`,
+`results_explanation`), so files from the release load identically. The
+per-fixture provenance and the full key comparison live in
+`tests/fixtures/freqtrade/README.md` in the repository.
 
 ## Functions
 
