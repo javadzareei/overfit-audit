@@ -173,7 +173,8 @@ needs `sr_variance`. Compute it from the Sharpe ratios of all trials, not only t
 
 - `audit()` refuses a subset of a larger search unless `sr_variance` from all
   trials is given, so the DSR is no longer inflated when only the best trials
-  are passed. `docs/sharpe.md` shows how to get the variance.
+  are passed. `docs/sharpe.md` shows how to get the variance. Thanks to
+  @RiyanshJaiswal.
 
 ### Changed
 
