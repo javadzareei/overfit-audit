@@ -36,7 +36,7 @@ cannot see how noisy each trial's score was.
 | Check | Shape A (items × variants) | Shape B (one score per trial) |
 |---|---|---|
 | Deflated Sharpe ratio (DSR) | Applies with resampling, after turning per-item differences to a baseline into a per-item "return" the winner beats — the same differences must feed the Sharpe ratio behind the DSR. The expected best-of-N under the null (the idea of arXiv:2404.13020) is the same computation | Not without the trial-level spread. One number per trial cannot say whether the winner's edge is bigger than its own noise |
-| PBO (probability of backtest overfitting) | Applies: split the *items*, not time. The winner on one half of the items is scored on the other half. CSCV cuts the rows into contiguous blocks, so the order of the rows matters — see the resampling section | Applies in a summary form if the optimizer logs per-trial scores on held-out folds, otherwise no |
+| PBO (probability of backtest overfitting) | Applies: split the *items*, not time — with groups in the data, split the *groups* (one row per group first). The winner on one half of the rows is scored on the other half. CSCV cuts the rows into contiguous blocks, so the order of the rows matters — see the PBO section | Applies in a summary form if the optimizer logs per-trial scores on held-out folds, otherwise no |
 | SPA (Hansen's test) | Applies with the resampling below, **on per-item differences to a baseline**: pass the baseline's score on the same item as the benchmark series. A null benchmark of 0 is wrong for raw scores — with eight variants of equal skill and yes/no scores on 200 items, SPA against 0 rejects in 100% of 400 simulated searches, and on the per-item differences in 4% of them (n_boot 1000, mean_block 1) | **Does not** apply to one number per trial. Hansen's test needs a distribution of differentials per trial; give it per-fold or per-item values for every configuration, and it works as designed |
 | StepM | Same conditions as SPA | Same |
 
@@ -69,15 +69,28 @@ For shape A the code should:
 What this changes in practice: `audit()` gains a way to say "rows are exchangeable" (a flag or a
 separate entry point), and the docs of `mean_block` say when to pass 1 on purpose.
 
-## PBO needs a random order of the rows
+## PBO needs whole groups, and a random order of the groups
 
-`cscv()` cuts the rows into contiguous blocks, so the order of the rows is part of the answer. With
-rows sorted by four topics (topic-by-variant effects of standard deviation 0.3 on top of item noise
-of 0.2, so no variant better on average), the mean PBO over 50 simulated searches was 0.10; the
-same rows in random order gave 0.003. The sorted order also *inflates* PBO, because whole blocks
-then carry one topic's luck and the IS winner is judged on other topics. Before running PBO on
-shape A, shuffle the rows into a random order with a recorded seed, or use blocks made of whole
-groups — and say in the report which was done.
+`cscv()` cuts the rows into contiguous blocks, so the order of the rows is part of the answer.
+What the rows are decides what the answer means. With rows sorted by topic (topic-by-variant
+effects of standard deviation 0.3 on top of item noise of 0.2, eight variants, no variant better
+on average), a rerun of the example below gave a mean PBO near 0.5 over 60 simulated searches —
+the honest answer, because the IS winner is judged on other topics and has no real skill. But the
+same data with the *items* shuffled gave a mean PBO of 0.16 to 0.18: shuffling puts every topic
+on both sides of the split, so the topics' shared luck looks like skill on both sides and the
+PBO collapses while the winner stays a coin flip on new topics (43 to 55 % below the median).
+The sorted order does not inflate PBO; the shuffled one hides the problem.
+
+Before running PBO on shape A:
+
+- **Groups in the data:** average the items to one row per group first — the same average-first
+  rule as in the resampling section above — then put the *groups* in a random order with a
+  recorded seed.
+- **Items that really are independent:** shuffle the items with a recorded seed.
+- **Few groups:** four topics cannot answer the question. The report should say so instead of
+  printing a small number.
+
+And say in the report which of the three was done.
 
 ## What one score per trial needs before it is enough
 
