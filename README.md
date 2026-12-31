@@ -255,7 +255,11 @@ Ask `optimize()` for its heatmap and pass it on (new in 0.7.0). The
 from overfit_audit import audit
 from overfit_audit.adapters import backtesting_py
 
-stats, heatmap = bt.optimize(n1=range(5, 30, 5), n2=range(10, 70, 5), return_heatmap=True)
+stats, heatmap = bt.optimize(
+    n1=range(5, 30, 5), n2=range(10, 70, 5),
+    constraint=lambda p: p.n1 < p.n2,  # equal lengths never trade, and such a column is refused
+    return_heatmap=True,
+)
 table = backtesting_py.returns_table(bt, heatmap)   # one column for every combination tried
 print(audit(table).explain(periods_per_year=252))
 ```
