@@ -7,6 +7,76 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-30
+
+You can now build the table for the SPA and StepM tests straight from losses, use their more careful version in
+`audit()` and on the command line, and audit a CSV file in the browser without installing anything. Large bootstrap
+runs are faster. Tables that gave a wrong answer without a word are now refused or get a warning, so code that ran with
+0.8.0 can stop. Before you upgrade:
+
+- **Dates have to be in order.** `audit()`, `cscv()`, `reality_check()`, `spa()` and `stepm()` stop with a `ValueError`
+  when the date index of a pandas table is out of order or has repeated or missing dates. Sort the table with
+  `returns.sort_index()`, add up the rows of one day, and drop rows without a date or fill in their dates.
+- **Scores from `CombinatorialPurgedKFold` can change** when you use `label_end` together with `embargo`: the embargo
+  now starts after the last row that the test labels use, so there are fewer training rows.
+- **Masked values and complex numbers in returns are refused.** Before, the hidden values were used and the imaginary
+  part was dropped.
+- **`WalkForward` stops at a fold that `label_end` leaves without training rows.** Before, it returned an empty fold.
+- **New warning:** a table that looks like it is on its side, with one trial per row, gets a `UserWarning`. Code that
+  turns warnings into errors stops there.
+- **Reports read a little differently.** `to_dict()` and `--json` have the new key `studentize`, a report on 30 to 119
+  periods has one more sentence, and the reason why the effective-N DSR is optimistic is a new one.
+
+For all other tables, every number is the same as in 0.8.0.
+
+### Added
+
+- `score_differences()` in `overfit_audit.bootstrap` builds the table that `reality_check()`, `spa()` and `stepm()`
+  need from a loss per observation and variant and the benchmark's losses, and averages observations that belong
+  together, such as the matches of one matchday. It refuses rows that it cannot line up, and missing or infinite
+  losses. Guide: [docs/bootstrap.md](docs/bootstrap.md).
+- `audit(..., studentize="resample")` and `overfit-audit audit FILE --studentize resample` use the more careful SPA and
+  StepM tests for short histories. The report says so, and from 30 to 119 periods the default report names the option.
+- `reality_check()`, `spa()`, `stepm()` and `audit()` warn when a table looks like it is on its side: dates as column
+  names, at least ten times as many columns as rows, or fewer than 30 rows and more columns than rows. The command line
+  says it in its answer. Less extreme tables still pass without a warning.
+- A [page that audits a CSV file in the browser](https://javadzareei.github.io/overfit-audit/try/). The file is not
+  uploaded. It is part of the new [documentation site](https://javadzareei.github.io/overfit-audit/).
+- The command line says so when `--periods-per-year` does not fit the dates in the file. Thanks to @Lohith2117.
+- Type checkers now see the type hints of the installed package. Thanks to @shi1720.
+
+### Changed
+
+- One variant that never changes in half of the rows, for example one with few trades, no longer stops the whole audit.
+  PBO is skipped with a note that names it, and the other checks still run. `--strict` still fails, unless
+  `--allow-skipped-pbo` is given. `cscv()` raises the new `ConstantHalfError`, a `ValueError` that names the variants.
+- Bootstrap tests on large tables are faster, with the same numbers. On two tables with 2,500 rows and 100 columns and
+  with 1,200 rows and 900 columns, `spa()` and `stepm()` took about a third of the time or less with the default
+  settings. With `studentize="resample"` they gain less.
+- The report calls the effective-N DSR optimistic when the trials are related. The old reason, too many trials for the
+  number of periods, has been corrected since 0.4.0, so the separate note about it is gone.
+- When no bootstrap draw reaches the observed result, the explanation says "less than 1%" instead of "0%". Thanks to
+  @leofratu.
+- [docs/trials.md](docs/trials.md) says why a cluster count belongs to its threshold, with numbers from a reader.
+
+### Fixed
+
+- `audit()`, `cscv()`, `reality_check()`, `spa()` and `stepm()` no longer accept a date index that is out of order,
+  repeated or incomplete ([#170](https://github.com/javadzareei/overfit-audit/issues/170)).
+- `CombinatorialPurgedKFold` counts `embargo` from the last row that the test labels use. Before, an embargo no longer
+  than the labels had no effect. Thanks to @AndresBarriosProgramacion26.
+- Masked and complex returns, and walk-forward folds without training rows, raise a `ValueError`. Thanks to @leofratu.
+- The Freqtrade reader raises the documented `ValueError` for a file that is not a readable zip archive. Thanks to
+  @mdabydeen.
+- An error about text in a CSV column shows the first value that is not a number. Before, it showed the first value of
+  the column. Thanks to @bhumika-231206.
+
+### Known problems
+
+- A first column with dates written as numbers, such as `20240102` or Unix seconds, is audited as a strategy when its
+  name is not a usual one like `date` or `time`, and `--strict` can pass because of it. Name the column with
+  `--index-col` ([#166](https://github.com/javadzareei/overfit-audit/issues/166)).
+
 ## [0.8.0] - 2026-12-24
 
 You can now see how often luck passes each check, make the SPA and StepM tests much harder to fool in short histories,
@@ -103,7 +173,8 @@ needs `sr_variance`. Compute it from the Sharpe ratios of all trials, not only t
 
 - `audit()` refuses a subset of a larger search unless `sr_variance` from all
   trials is given, so the DSR is no longer inflated when only the best trials
-  are passed. `docs/sharpe.md` shows how to get the variance.
+  are passed. `docs/sharpe.md` shows how to get the variance. Thanks to
+  @RiyanshJaiswal.
 
 ### Changed
 
@@ -316,7 +387,8 @@ First public release.
 - Module documentation under `docs/`, quick-start example
   `examples/quickstart.py`, `CONTRIBUTING.md`, and `CITATION.cff`.
 
-[Unreleased]: https://github.com/javadzareei/overfit-audit/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/javadzareei/overfit-audit/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/javadzareei/overfit-audit/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/javadzareei/overfit-audit/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/javadzareei/overfit-audit/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/javadzareei/overfit-audit/compare/v0.5.0...v0.6.0

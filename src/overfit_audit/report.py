@@ -34,6 +34,7 @@ from __future__ import annotations
 import hashlib
 import json
 import platform
+import warnings
 from collections.abc import Hashable
 from copy import deepcopy
 from dataclasses import asdict, dataclass
@@ -48,7 +49,12 @@ from overfit_audit._explain import _constant_half_note, explain
 from overfit_audit._json import _json_float
 from overfit_audit._resample import as_rng
 from overfit_audit._table import _names
-from overfit_audit._validation import as_returns_2d, looks_like_levels
+from overfit_audit._validation import (
+    as_returns_2d,
+    looks_like_levels,
+    on_its_side,
+    refuse_disorder,
+)
 from overfit_audit.bootstrap import (
     RealityCheckResult,
     SPAResult,
@@ -325,12 +331,9 @@ def _concentration_note(result: ProfitConcentration) -> str | None:
 def _build_notes(
     *,
     n_obs: int,
-    n_observed_trials: int,
     n_trials: int,
     sharpe: float,
     dsr: DeflatedSharpe,
-    scaled_n_eff: float,
-    dsr_effective: DeflatedSharpe,
     pbo_result: PBOResult | None,
     pbo_note: str | None,
     rc_result: RealityCheckResult,
@@ -354,13 +357,6 @@ def _build_notes(
             f"DSR {dsr.probability:.2f} >= 0.95: the selected Sharpe ratio ({sharpe:.4f}) "
             f"exceeds the expected best of {n_trials} no-skill trials "
             f"(SR_0 = {dsr.sr0:.4f})."
-        )
-
-    if n_observed_trials > 1 and n_observed_trials * 10 > n_obs:
-        notes.append(
-            f"Effective-N DSR ({dsr_effective.probability:.2f} at N_eff = {scaled_n_eff:.2f}) "
-            f"is optimistic when N ({n_observed_trials}) is not much smaller than T ({n_obs}); "
-            f"treat the raw n_trials ({n_trials}) DSR as the primary figure."
         )
 
     if pbo_result is None:
@@ -464,7 +460,9 @@ class AuditReport:
         ``n_trials > n_observed_trials``.
     dsr_effective : DeflatedSharpe
         Secondary deflated Sharpe ratio computed with ``scaled_n_eff``.
-        Optimistic when ``n_observed_trials`` is not much smaller than ``n_obs``.
+        Optimistic when the trials are related, because the spread of their
+        Sharpe ratios already reflects that and the smaller count lowers the
+        bar a second time.
     pbo : PBOResult or None
         CSCV probability of backtest overfitting, or ``None`` if skipped.
     pbo_note : str or None
@@ -637,7 +635,7 @@ class AuditReport:
             (
                 f"DSR (effective N={self.scaled_n_eff:.2f})",
                 f"{self.dsr_effective.probability:.4f}",
-                f"Secondary (optimistic when N is not much smaller than T); "
+                f"Secondary (optimistic when the trials are related); "
                 f"SR_0 = {self.dsr_effective.sr0:.4f}",
             ),
             ("PBO (CSCV)", pbo_val, _escape_md(pbo_detail)),
@@ -721,6 +719,7 @@ def audit(
     returns : array-like, pandas.Series, or pandas.DataFrame
         Per-period returns in chronological order, shape ``(T, N)`` (or ``(T,)``
         for one trial). DataFrame column labels are preserved as trial names.
+        A table that looks like it has trials in its rows gets a ``UserWarning``.
     selected : Hashable or int, optional
         Zero-based column position for integer values, even when the
         DataFrame has integer labels. Other values select by column label.
@@ -773,7 +772,9 @@ def audit(
         ``"resample"``, a column looks like account values and ``values``
         is not ``"returns"``, ``n_trials < N``, ``pbo_blocks`` is not an even
         integer >= 4, ``selected`` does not match any trial, or the full-search
-        Sharpe variance is omitted when ``n_trials > N``.
+        Sharpe variance is omitted when ``n_trials > N``. A pandas input with
+        a ``DatetimeIndex`` or ``PeriodIndex`` whose labels repeat or are not
+        in rising order is refused as well.
 
     Notes
     -----
@@ -781,7 +782,8 @@ def audit(
     raw ``n_trials``. The secondary DSR uses ``effective_n(method="eigen")``
     scaled by ``n_trials / N`` when ``n_trials > N``. That count is corrected
     for the small-sample bias of sample correlations but is still noisy when
-    ``N`` is not much smaller than ``T``, so the secondary DSR is a diagnostic.
+    ``N`` is not much smaller than ``T``, and related trials already have Sharpe
+    ratios close together, so the secondary DSR is optimistic and a diagnostic.
 
     Reality Check, SPA and StepM are asymptotic and reject a true null far
     more often than the nominal level in short samples. When
@@ -827,8 +829,11 @@ def audit(
     if not isinstance(studentize, str) or studentize not in ("sample", "resample"):
         raise ValueError(f'studentize must be "sample" or "resample", got {studentize!r}')
 
+    refuse_disorder(returns)
     matrix = as_returns_2d(returns, min_obs=3)
     n_obs, n_cols = matrix.shape
+    if (message := on_its_side(returns, benchmark)) is not None:
+        warnings.warn(message, UserWarning, stacklevel=2)
     if values is None:
         _refuse_levels(returns, matrix)
 
@@ -954,12 +959,9 @@ def audit(
     small_sample_warning = _small_sample_warning(n_obs)
     notes = _build_notes(
         n_obs=n_obs,
-        n_observed_trials=n_cols,
         n_trials=total_trials,
         sharpe=selected_sharpe,
         dsr=dsr_raw,
-        scaled_n_eff=scaled_n_eff,
-        dsr_effective=dsr_eff,
         pbo_result=pbo_result,
         pbo_note=pbo_note,
         rc_result=rc_result,

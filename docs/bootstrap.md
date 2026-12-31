@@ -16,6 +16,14 @@ them in the same time order. Put all trials and the
 benchmark on the same return units and observation frequency. Inputs must be
 finite, and both trial returns and their differentials must vary.
 
+A table on its side, with trials in rows and periods in columns, is a valid matrix
+too, so the tests run and answer another question. `reality_check`, `spa`, `stepm`
+and `audit` warn when the column names are dates, when there are at least ten times
+as many columns as rows, or when there are fewer than 30 rows and more columns than
+rows. Other tables on their side pass without a warning, and a benchmark given as a
+series turns the check off, because it must have one value per row. Use `table.T` to
+turn a table.
+
 The stationary bootstrap samples all columns together. Each next row starts a
 new block at a uniform random row with probability $1/L$. Otherwise it
 continues to the next row, wrapping around the end of the sample. The expected
@@ -76,6 +84,8 @@ the studentized SPA test. Against equal probabilities the p-value was 0.29. Agai
 the base rates known before each match it was 0.93, and the best variant did worse
 than the benchmark on average: the search had mostly relearned that home teams win
 more often ([the reader's account](https://dev.to/keithwy1030/comment/40eln)).
+
+> New in 0.9.0. If your version is older, update it with `pip install --upgrade overfit-audit`.
 
 Build the table with `score_differences`: one row per observation and one
 column per trial in `losses`, the benchmark's loss per observation in

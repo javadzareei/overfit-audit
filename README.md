@@ -14,7 +14,7 @@
 `overfit-audit` answers that with the standard statistics from the backtest-overfitting literature
 (deflated Sharpe ratio, probability of backtest overfitting, White's Reality Check, Hansen's SPA,
 Romano-Wolf StepM), plus checks for look-ahead leaks and purged walk-forward splits. It needs only
-numpy, scipy and pandas. Status: alpha (`0.8.0`).
+numpy, scipy and pandas. Status: alpha (`0.9.0`).
 
 ```bash
 pip install overfit-audit

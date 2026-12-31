@@ -68,6 +68,20 @@ Short histories can produce noisy correlations and make the estimates sensitive
 to the sample and, for clusters, to the chosen threshold. Record every trial in
 the total search size, including variants whose returns were discarded.
 
+### A count belongs to its threshold
+
+A cluster count says as much about the threshold as about the search. Sidechair, a
+reader of ours, counted the clusters in a search of 90 moving-average pairs on noise
+([their numbers](https://dev.to/sidechair/comment/41bn5)): when two pairs count as one
+if their positions match on 90 % of the bars, 20 noise series gave 4 to 6 clusters,
+4.85 on average. At 80 % it was one cluster. So 4.85 is not the number of independent
+trials in such a grid, and it should not be quoted without the 90 %.
+
+That count compares positions, while `method="clusters"` compares the correlation of
+returns, so the two give different numbers for the same search. The same caution holds
+for both. The [bootstrap tests](bootstrap.md) need no count and no threshold, because
+they resample all trials together.
+
 ### Long and short versions of the same rule
 
 The eigen method counts strong negative correlation as dependence because
