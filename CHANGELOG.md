@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `docs/false-alarms.md` now also shows how often real skill is missed: with 50 variants and one year of daily data,
+  even a true Sharpe ratio of 3 a year reaches a DSR of 0.95 in only 7 to 48 of 100 searches. The study is
+  `benchmarks/false_alarms.py --power`, its rates are in `benchmarks/missed_skill.json`. The package itself did not change.
+
 ## [0.9.0] - 2026-12-30
 
 You can now build the table for the SPA and StepM tests straight from losses, use their more careful version in
