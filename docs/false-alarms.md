@@ -145,10 +145,12 @@ is the false alarms that the default adds. With autocorrelated returns the loss 
 
 The tables above only count false alarms. This one counts the other mistake: a variant with real skill that the audit
 does not notice. Each search has 50 variants. One of them has a true Sharpe ratio of 1, 1.5, 2 or 3 a year, the 49
-others have none. The search picks the variant with the highest Sharpe ratio, as a person would, and the DSR deflates
-it for all 50. A cell shows how often the skilled variant was picked and reached a DSR of 0.95, out of 5,000 searches,
-in the same six markets. `T` is the number of trading days, so 250 is a year and 2,500 ten years. A rate near 50 % is
-known to about 1.4 percentage points.
+others have none. The search picks the variant with the highest Sharpe ratio, as a person would, and the DSR deflates it
+for all 50. A cell shows how often the skilled variant was picked and reached a DSR of 0.95, out of 5,000 searches, in
+the same six markets. `T` is the number of trading days, so 250 is a year and 2,500 ten years. In the two autocorrelated
+markets the number in the second column is the daily Sharpe ratio times the square root of 252. Their returns repeat, so
+the Sharpe ratio of a whole year is lower there: about 0.82, 1.22, 1.63 and 2.45 for the rows 1, 1.5, 2 and 3. A rate
+near 50 % is known to about 1.4 percentage points.
 
 | Returns | True Sharpe ratio, a year | T = 250 | T = 1250 | T = 2500 |
 | --- | --- | --- | --- | --- |
@@ -177,17 +179,17 @@ known to about 1.4 percentage points.
 |  | 2 | 18.2 % | 78.4 % | 97.5 % |
 |  | 3 | 42.6 % | 98.3 % | 100.0 % |
 
-**With a year of daily data and 50 variants, a real edge is nearly always missed.** Even a true Sharpe ratio of 3 a year,
+**With a year of daily data and 50 variants, a real edge is mostly missed.** Even a true Sharpe ratio of 3 a year,
 far better than most strategies, passed in only 7 to 20 of 100 searches when the variants have little in common, and in
 fewer than half when they are variants of one idea. A report that says "looks like luck" for such a table says more about
 the length of the data than about the strategy. With five years a Sharpe ratio of 2 is found in about six searches of
 ten when the variants have little in common and the returns do not repeat, with ten years in at least nine of ten in
 every market.
 
-**Variants of one idea are found more easily.** When the variants move together, the spread between their Sharpe
-ratios is small, so the DSR finds less search to discount and its bar is lower. The same lower bar is why luck passes
-the DSR more often there (above). Autocorrelated returns are the hardest case for finding skill: with five years a
-Sharpe ratio of 2 was found in four searches of ten.
+**Variants of one idea are found more easily.** When the variants move together, the spread between their Sharpe ratios
+is small, so the DSR finds less search to discount and its bar is lower. The same lower bar is why luck passes the DSR
+more often there (above). Autocorrelated returns are the hardest case for finding skill, partly because their yearly
+Sharpe ratio is lower than the row says: with five years a Sharpe ratio of 2 was found in four searches of ten.
 
 Two cautions. Only the DSR is counted here; SPA and PBO were not part of this study, and requiring all three bars can
 only lower the rates. And the rates hold for these simulated markets with exactly one good variant: they show how much a

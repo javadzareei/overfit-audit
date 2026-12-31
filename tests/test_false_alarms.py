@@ -80,8 +80,11 @@ def test_the_power_study_runs_and_its_batches_add_up() -> None:
         halves = [study.count_power(((market, 250), half))[1] for half in (range(2), range(2, 4))]
         assert whole["samples"] == 4
         assert halves[0] + halves[1] == +whole
-        for sharpe in study.POWER_SHARPE:
-            assert whole[f"{sharpe:g}, skilled passes"] <= whole[f"{sharpe:g}, passes"]
+    # With ten years of data a Sharpe ratio of 3 is found in every search on the page, luck alone
+    # in none: a study that stopped adding the skill, or picked the wrong variant, would fail here.
+    long = study.count_power((("independent", 2500), range(20)))[1]
+    assert long["3, skilled passes"] >= 18
+    assert long["0, skilled passes"] <= 2
 
 
 def test_the_page_shows_how_often_skill_is_missed() -> None:
