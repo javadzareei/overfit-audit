@@ -4,7 +4,8 @@
 exceeds a fixed benchmark (Probabilistic Sharpe Ratio) or exceeds the best
 result expected from `N` no-skill trials (Deflated Sharpe Ratio), accounting
 for non-normal skewness and kurtosis. It also tests whether two strategies have
-[the same Sharpe ratio](#comparing-two-strategies).
+[the same Sharpe ratio](#comparing-two-strategies) and cuts a Sharpe ratio for
+the number of trials behind it (the [haircut Sharpe ratio](#haircut-sharpe-ratio)).
 
 All Sharpe ratios in this module are **per period** (never annualised
 internally). Kurtosis is **Pearson** (non-excess) kurtosis, equal to 3 for a
@@ -158,6 +159,76 @@ A series compared with a multiple of itself has a gap of 0 and a p-value of 1. A
 series compared with itself minus a fixed cost has a gap that is certain, so the
 p-value is close to 0 however small the cost is.
 
+## Haircut Sharpe ratio
+
+Harvey and Liu (2015) answer a different question from the DSR: not "how
+likely is this Sharpe ratio real?" but "what Sharpe ratio is it worth, once
+the trials behind it are counted?" Halving every backtest Sharpe ratio is a
+rule of thumb; their haircut is not flat. A marginal Sharpe ratio is cut
+heavily, a large one only a little.
+
+A per-period Sharpe ratio over $`T`$ periods is a t-ratio,
+$`t = \widehat{\mathrm{SR}}\sqrt{T}`$, with a two-sided p-value from the t
+distribution with $`T - 1`$ degrees of freedom. Adjust that p-value for the
+trials and convert back: the haircut Sharpe ratio is the Sharpe ratio a
+single test would have needed for the same significance, and the haircut is
+$`1 - \mathrm{HSR}/\widehat{\mathrm{SR}}`$.
+
+```python
+from overfit_audit.sharpe import annualise, deannualise, haircut_sharpe_from_stats
+
+# 20 years of monthly returns, annual Sharpe ratio 0.75, best of 200 trials.
+result = haircut_sharpe_from_stats(deannualise(0.75, 12), n_obs=240, n_trials=200)
+print(f"p = {result.p_value:.4f}, adjusted p = {result.adjusted_p_value:.3f}")
+print(f"haircut Sharpe ratio (annual) = {annualise(result.haircut_sharpe, 12):.2f}, "
+      f"haircut = {result.haircut:.0%}")
+# p = 0.0009, adjusted p = 0.185
+# haircut Sharpe ratio (annual) = 0.30, haircut = 60%
+```
+
+This is the example of Harvey and Liu's section 2.2, which reports an
+adjusted annual Sharpe ratio of 0.32. The difference is in the inputs, not
+the arithmetic: the paper's single-test p-value there (0.0008) is the normal
+one and its adjustment is the independent-tests formula
+$`1 - (1 - p_S)^N`$ (0.15), while `haircut_sharpe_from_stats` uses the t
+distribution of the paper's equation (3) (p = 0.0009) and the Bonferroni
+adjustment (0.185). The haircut is about 60 % either way.
+
+Three adjustments are available. Bonferroni multiplies each p-value by the
+number of trials. Holm multiplies the ordered p-values
+$`p_{(1)} \le \dots \le p_{(M)}`$ by $`M, M-1, \dots`$ and keeps the running
+maximum. Both control the chance of even one false discovery, and Holm never
+cuts more than Bonferroni. BHY (Benjamini, Hochberg and Yekutieli) works
+from the largest p-value down with the factor $`M \cdot c(M) / i`$ at rank
+$`i`$, where $`c(M) = 1 + 1/2 + \dots + 1/M`$; it controls the share of false
+discoveries among the discoveries and stays valid under arbitrary dependence
+between trials. BHY is not ordered against the other two: the $`c(M)`$ factor
+can make it cut the best trial more than Holm does when the other trials are
+weak.
+
+Only the best trial can be adjusted from its count alone, and for it Holm's
+first step is Bonferroni, so `haircut_sharpe_from_stats` gives the same
+number for both and refuses BHY. To adjust every trial, or any trial that is
+not the best, pass all of them to `haircut_sharpe_ratios(trial_sharpes,
+n_obs, method=...)`; the results come back in the input order.
+
+These are the plain corrections on your own trials. The full method of the
+paper also models the distribution of p-values from the published factor
+literature and an average correlation between tests; that model is not
+implemented here, because it answers a question about other people's trials,
+with inputs this library cannot check. What is implemented needs only the
+trials you ran, and `n_trials` may be an effective count from
+[`trials.effective_n`](trials.md) when the trials are correlated.
+
+**Haircut or deflated?** Use the haircut when you want a Sharpe ratio in the
+same units as the one you reported, to compare with a hurdle or to plan with,
+and when the trials are the ones you can count. Use the
+[deflated Sharpe ratio](#formulas) when you want a probability, when the
+returns are skewed or fat-tailed (the haircut assumes roughly normal,
+independent period returns and ignores both), or when the spread of Sharpe
+ratios across trials matters: DSR uses that spread, the haircut uses only
+the count. Neither counts trials that were run and forgotten.
+
 ## Pitfalls
 
 - **Mixing annualised and per-period Sharpe ratios**: passing an annualised
@@ -196,6 +267,9 @@ p-value is close to 0 however small the cost is.
   Finance Letters 1(1), 21–23.
 - Ledoit, O. and Wolf, M. (2008). *Robust performance hypothesis testing with
   the Sharpe ratio*. Journal of Empirical Finance 15(5), 850–859.
+- Harvey, C. R. and Liu, Y. (2015). *Backtesting*. Journal of Portfolio
+  Management 42(1), 13–28.
 - Newey, W. K. and West, K. D. (1987). *A simple, positive semi-definite,
   heteroskedasticity and autocorrelation consistent covariance matrix*.
   Econometrica 55(3), 703–708.
+

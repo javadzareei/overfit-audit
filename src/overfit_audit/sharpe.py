@@ -25,6 +25,9 @@ Finance Letters 1(1), 21-23.
 
 Ledoit, O. and Wolf, M. (2008). Robust performance hypothesis testing with the
 Sharpe ratio. Journal of Empirical Finance 15(5), 850-859.
+
+Harvey, C. R. and Liu, Y. (2015). Backtesting. Journal of Portfolio Management
+42(1), 13-28.
 """
 
 from __future__ import annotations
@@ -58,6 +61,9 @@ __all__ = [
     "dsr_from_stats",
     "deflated_sharpe_ratio",
     "sharpe_difference",
+    "HaircutSharpe",
+    "haircut_sharpe_from_stats",
+    "haircut_sharpe_ratios",
 ]
 
 EULER_GAMMA = 0.5772156649015329
@@ -578,4 +584,184 @@ def sharpe_difference(
         n_obs=n,
         method=method,
         hac_lags=lags,
+    )
+
+
+
+@dataclass(frozen=True)
+class HaircutSharpe:
+    """Result of :func:`haircut_sharpe_from_stats` and :func:`haircut_sharpe_ratios`.
+
+    ``haircut_sharpe`` is the per-period Sharpe ratio that a single test would
+    have needed to show the same significance as ``sharpe`` shows after the
+    multiple-testing adjustment; ``haircut`` is the fraction removed,
+    ``1 - haircut_sharpe / sharpe`` (0 when ``sharpe`` is 0). ``p_value`` is the
+    two-sided single-test p-value of ``sharpe`` and ``adjusted_p_value`` the
+    same after the adjustment. ``float(result)`` returns ``haircut_sharpe``.
+    """
+
+    sharpe: float
+    haircut_sharpe: float
+    haircut: float
+    p_value: float
+    adjusted_p_value: float
+    n_trials: float
+    n_obs: float
+    method: str
+
+    def __float__(self) -> float:
+        return self.haircut_sharpe
+
+
+def _adjust_p_values(p_values: np.ndarray, method: str) -> np.ndarray:
+    """Bonferroni, Holm or BHY adjusted p-values, in the input order.
+
+    With ordered p-values ``p(1) <= ... <= p(M)``: Bonferroni is
+    ``min(M * p(i), 1)``; Holm is ``min(max_{j <= i} (M - j + 1) * p(j), 1)``;
+    BHY (Benjamini, Hochberg and Yekutieli) is ``p(M)`` at the top and
+    ``min(p_BHY(i + 1), M * c(M) / i * p(i))`` below it, with
+    ``c(M) = 1 + 1/2 + ... + 1/M``, capped at 1. The running maximum and
+    minimum give tied p-values the same adjusted value.
+    """
+    order = np.argsort(p_values, kind="stable")
+    ordered = p_values[order]
+    m = ordered.size
+    ranks = np.arange(1, m + 1)
+    if method == "bonferroni":
+        adjusted_ordered = m * ordered
+    elif method == "holm":
+        adjusted_ordered = np.maximum.accumulate((m - ranks + 1) * ordered)
+    elif method == "bhy":
+        c_m = float(np.sum(1.0 / ranks))
+        scaled = m * c_m * ordered / ranks
+        adjusted_ordered = np.minimum.accumulate(scaled[::-1])[::-1]
+        # The largest p-value keeps its own value, even when c(M) > 1 would
+        # scale it up: the recursion starts there.
+        adjusted_ordered[-1] = ordered[-1]
+        adjusted_ordered = np.minimum.accumulate(adjusted_ordered[::-1])[::-1]
+    else:
+        raise ValueError(f"method must be 'bonferroni', 'holm' or 'bhy', got {method!r}")
+    adjusted = np.empty_like(ordered)
+    adjusted[order] = np.minimum(1.0, adjusted_ordered)
+    return adjusted
+
+
+def _haircut_result(
+    sr: float, n_obs: float, n_trials: float, method: str, p_value: float, adjusted: float
+) -> HaircutSharpe:
+    if adjusted >= 1.0:
+        haircut_sharpe = 0.0
+    elif adjusted == p_value:
+        # No adjustment (one trial, or the largest p-value under BHY): keep the
+        # Sharpe ratio exactly instead of round-tripping it through the
+        # inverse t distribution, which leaves a haircut of about 1e-11.
+        haircut_sharpe = sr
+    elif adjusted <= 0.0:
+        # The p-value underflowed to 0: no haircut is measurable in float64.
+        haircut_sharpe = sr
+    else:
+        # Lower-tail quantile, negated: forming 1 - adjusted / 2 loses the
+        # tail entirely once the adjusted p-value is below about 2e-16.
+        t_adjusted = -float(special.stdtrit(n_obs - 1.0, adjusted / 2.0))
+        haircut_sharpe = math.copysign(t_adjusted / math.sqrt(n_obs), sr)
+    haircut = 1.0 - haircut_sharpe / sr if sr else 0.0
+    return HaircutSharpe(
+        sharpe=sr,
+        haircut_sharpe=haircut_sharpe,
+        haircut=haircut,
+        p_value=p_value,
+        adjusted_p_value=adjusted,
+        n_trials=n_trials,
+        n_obs=n_obs,
+        method=method,
+    )
+
+
+def _check_haircut_inputs(n_obs: float, method: str) -> float:
+    n_obs = _finite("n_obs", n_obs)
+    if n_obs <= 1:
+        raise ValueError("n_obs must be greater than 1")
+    if method not in ("bonferroni", "holm", "bhy"):
+        raise ValueError(f"method must be 'bonferroni', 'holm' or 'bhy', got {method!r}")
+    return n_obs
+
+
+def haircut_sharpe_from_stats(
+    sr: float,
+    n_obs: float,
+    n_trials: float,
+    method: Literal["bonferroni", "holm", "bhy"] = "bonferroni",
+) -> HaircutSharpe:
+    """Harvey and Liu (2015) haircut Sharpe ratio from summary statistics.
+
+    The per-period Sharpe ratio ``sr`` over ``n_obs`` periods is a t-ratio,
+    ``t = sr * sqrt(n_obs)``, with a two-sided p-value from the t distribution
+    with ``n_obs - 1`` degrees of freedom. The p-value is adjusted for
+    ``n_trials`` trials and converted back: the result is the Sharpe ratio a
+    single test would have needed for the same significance. Marginal Sharpe
+    ratios are cut heavily, large ones only a little; there is no flat
+    percentage.
+
+    Only the best trial can be adjusted from its count alone. For it, Holm's
+    first step is Bonferroni, so ``method="holm"`` gives the same number as
+    ``"bonferroni"`` here. BHY needs the p-values of the other trials, so it
+    raises ``ValueError``; pass every trial to :func:`haircut_sharpe_ratios`
+    for BHY, or for a trial that is not the best. ``n_trials`` may be an
+    effective (fractional) count, for example from :mod:`overfit_audit.trials`.
+    A ``bool`` is refused with ``ValueError``.
+
+    The method assumes independent, roughly normal period returns and says
+    nothing about skewness or kurtosis; for those, and for the variance of the
+    Sharpe ratios across trials, see :func:`deflated_sharpe_ratio`.
+
+    References
+    ----------
+    Harvey, C. R. and Liu, Y. (2015). Backtesting. Journal of Portfolio
+    Management 42(1), 13-28.
+    """
+    sr = _finite("sr", sr)
+    n_obs = _check_haircut_inputs(n_obs, method)
+    if isinstance(n_trials, (bool, np.bool_)):
+        raise ValueError(f"n_trials must be a number of trials, not a bool ({n_trials!r})")
+    n_trials = _finite("n_trials", n_trials)
+    if n_trials < 1.0:
+        raise ValueError(f"n_trials must be a finite number >= 1, got {n_trials!r}")
+    if method == "bhy":
+        raise ValueError(
+            "BHY needs the p-values of all trials, not only the count; "
+            "pass every trial's Sharpe ratio to haircut_sharpe_ratios"
+        )
+    p_value = float(2.0 * special.stdtr(n_obs - 1.0, -abs(sr) * math.sqrt(n_obs)))
+    adjusted = min(1.0, n_trials * p_value)
+    return _haircut_result(sr, n_obs, n_trials, method, p_value, adjusted)
+
+
+def haircut_sharpe_ratios(
+    trial_sharpes: Any,
+    n_obs: float,
+    method: Literal["bonferroni", "holm", "bhy"] = "bonferroni",
+) -> tuple[HaircutSharpe, ...]:
+    """Haircut Sharpe ratio of every trial, adjusted as one family.
+
+    ``trial_sharpes`` holds the per-period Sharpe ratio of each trial tried,
+    all over the same ``n_obs`` periods; the results come back in the same
+    order. This is the form that supports all three adjustments of Harvey and
+    Liu (2015): Bonferroni and Holm control the chance of even one false
+    discovery, BHY controls the share of false discoveries among the
+    discoveries and stays valid under arbitrary dependence between trials.
+    Count every variant that was evaluated, including the ones discarded
+    early; a family that leaves trials out understates the haircut.
+
+    References
+    ----------
+    Harvey, C. R. and Liu, Y. (2015). Backtesting. Journal of Portfolio
+    Management 42(1), 13-28.
+    """
+    n_obs = _check_haircut_inputs(n_obs, method)
+    sharpes = as_returns_1d(trial_sharpes, name="trial_sharpes", min_obs=1)
+    p_values = 2.0 * special.stdtr(n_obs - 1.0, -np.abs(sharpes) * math.sqrt(n_obs))
+    adjusted = _adjust_p_values(np.asarray(p_values, dtype=np.float64), method)
+    return tuple(
+        _haircut_result(float(sr), n_obs, float(sharpes.size), method, float(p), float(a))
+        for sr, p, a in zip(sharpes, p_values, adjusted, strict=True)
     )
