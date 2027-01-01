@@ -12,9 +12,14 @@ async function start() {
   say("Loading Python for the browser (about 10 MB, only the first time) ...");
   const { loadPyodide } = await import(`${PYODIDE}pyodide.mjs`);
   const python = await loadPyodide({ indexURL: PYODIDE });
-  say("Loading NumPy, SciPy and pandas (about 30 MB, only the first time) ...");
-  await python.loadPackage(["numpy", "scipy", "pandas", "micropip"], { messageCallback() {} });
-  say("Loading overfit-audit from PyPI ...");
+  // One package per call: loadPackage reports the whole list as a single batch,
+  // so only a package loaded on its own gives the visitor a line per arrival.
+  const packages = ["numpy", "scipy", "pandas", "micropip"];
+  for (const [index, name] of packages.entries()) {
+    say(`Loading NumPy, SciPy and pandas: ${name} (${index + 1} of ${packages.length}, about 30 MB in all, only the first time) ...`);
+    await python.loadPackage(name);
+  }
+  say("Fetching overfit-audit from PyPI and starting it (the first import is the slow part) ...");
   await python.runPythonAsync(`
 import micropip
 await micropip.install("overfit-audit")
