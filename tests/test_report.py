@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import json
+import platform
+from dataclasses import replace
+from typing import Any
 
 import numpy as np
 import pandas as pd
 import pytest
+import scipy
 
 import overfit_audit
 from overfit_audit import audit, report
@@ -337,6 +341,126 @@ def test_values_returns_turns_the_check_off() -> None:
 def test_audit_refuses_unknown_values_option() -> None:
     with pytest.raises(ValueError, match="values must be 'returns' or None, got 'equity'"):
         audit(_noise(), values="equity")  # type: ignore[arg-type]
+
+
+def _made_with(returns: Any, **options: Any) -> dict[str, Any]:
+    made_with = audit(returns, **{"n_boot": 15, "pbo_blocks": 4, **options}).made_with
+    assert made_with is not None
+    return made_with
+
+
+def _sha256(returns: Any) -> str:
+    return _made_with(returns)["table"]["sha256"]
+
+
+def test_the_report_says_how_it_was_made() -> None:
+    made_with = _made_with(_noise(), seed=3)
+    assert made_with == _made_with(_noise(), seed=3)
+    assert json.loads(json.dumps(made_with, allow_nan=False)) == made_with
+    versions = [made_with.pop(name) for name in ("python", "numpy", "scipy", "pandas")]
+    assert versions == [
+        platform.python_version(),
+        np.__version__,
+        scipy.__version__,
+        pd.__version__,
+    ]
+    assert len(made_with["table"].pop("sha256")) == 64
+    assert made_with == {
+        "overfit_audit": overfit_audit.__version__,
+        "seed": 3,
+        "n_boot": 15,
+        "pbo_blocks": 4,
+        "studentize": "sample",
+        "benchmark": {"kind": "constant", "value": 0.0},
+        "sr_variance": "from the columns",
+        "table": {"rows": 300, "columns": 4, "first": None, "last": None},
+    }
+
+
+@pytest.mark.parametrize(
+    ("option", "value", "shown"),
+    [
+        ("seed", 1, 1),
+        ("seed", np.int64(5), 5),
+        ("n_boot", 16, 16),
+        ("pbo_blocks", 6, 6),
+        ("studentize", "resample", "resample"),
+        ("benchmark", 0.001, {"kind": "constant", "value": 0.001}),
+        ("sr_variance", 0.01, "given"),
+    ],
+)
+def test_one_changed_setting_is_the_only_difference(option: str, value: Any, shown: Any) -> None:
+    before, after = _made_with(_noise()), _made_with(_noise(), **{option: value})
+    assert after == {**before, option: shown}
+    assert after[option] != before[option]
+
+
+def test_a_benchmark_series_is_recognised_by_its_fingerprint() -> None:
+    series = np.random.default_rng(1).normal(0.0, 0.01, 300)
+    first = _made_with(_noise(), benchmark=series)["benchmark"]
+    assert first["kind"] == "series"
+    assert first == _made_with(_noise(), benchmark=pd.Series(series))["benchmark"]
+    assert first != _made_with(_noise(), benchmark=np.append(series[:-1], 0.5))["benchmark"]
+
+
+@pytest.mark.parametrize("seed", [None, np.random.default_rng(0)])
+def test_without_a_seed_to_write_down_the_report_says_so(seed: Any) -> None:
+    report = audit(_noise(), n_boot=15, pbo_blocks=4, seed=seed)
+    assert report.to_dict()["made_with"]["seed"] is None
+    line = report.to_markdown().splitlines()[-1]
+    assert "no seed to write down, so the run cannot be repeated exactly" in line
+
+
+def test_the_fingerprint_belongs_to_the_numbers_and_the_names() -> None:
+    table = _noise()
+    same = _sha256(table)
+    assert _sha256(np.asfortranarray(table)) == _sha256(
+        table.set_axis(range(4), axis=1).rename(columns=lambda i: f"trial_{i}")
+    )
+    changed = table.copy()
+    changed.iloc[7, 2] = np.nextafter(changed.iloc[7, 2], 1.0)
+    others = [
+        changed,
+        table.rename(columns={"rule_1": "rule_x"}),
+        table.drop(columns="rule_3"),
+        table[["rule_1", "rule_0", "rule_2", "rule_3"]],
+        table.iloc[::-1],
+    ]
+    assert len({same, *map(_sha256, others)}) == len(others) + 1
+
+
+def test_minus_zero_and_zero_have_the_same_fingerprint() -> None:
+    zero, minus_zero = _noise(), _noise()
+    zero.iloc[0, 0], minus_zero.iloc[0, 0] = 0.0, -0.0
+    assert _sha256(zero) == _sha256(minus_zero)
+
+
+def test_the_fingerprint_stays_the_same_in_later_versions() -> None:
+    table = pd.DataFrame({"a": [0.01, -0.02, 0.03, -0.0], "b\u00e9ta": [0.5, -0.25, 0.125, -1.0]})
+    assert _sha256(table) == "f88d01900b24de46016ffec35e77f42a3e976fc23f73cd75b83c0e94d807a063"
+
+
+def test_the_dates_come_from_a_date_index() -> None:
+    days = pd.bdate_range("2021-01-04", periods=300)
+    table = _made_with(_noise().set_axis(days))["table"]
+    assert (table["first"], table["last"]) == ("2021-01-04", "2022-02-25")
+    hours = pd.date_range("2021-01-04 09:00", periods=300, freq="h")
+    table = _made_with(_noise().set_axis(hours))["table"]
+    assert (table["first"], table["last"]) == ("2021-01-04 09:00:00", "2021-01-16 20:00:00")
+
+
+def test_one_column_needs_no_variance_and_an_old_report_has_no_line() -> None:
+    report = audit(_noise()["rule_0"], n_boot=15, pbo_blocks=4)
+    assert report.made_with is not None and report.made_with["sr_variance"] == "not needed"
+    old = replace(report, made_with=None)
+    assert old.to_dict()["made_with"] is None
+    assert "Made with" not in old.to_markdown()
+
+
+def test_changing_the_dictionary_does_not_change_the_report() -> None:
+    report = audit(_noise(), n_boot=15, pbo_blocks=4)
+    report.to_dict()["made_with"]["table"]["rows"] = 1
+    assert report.made_with is not None and report.made_with["table"]["rows"] == 300
 
 
 def test_the_effective_count_is_called_optimistic_for_related_trials_and_is() -> None:

@@ -40,6 +40,13 @@ _UNIX_SECONDS = (631_152_000, 4_102_444_800)
 _SHEET_DAYS = (25_569, 73_051)
 _DATE_LIKE = re.compile(r"\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}")
 _YEAR_FIRST = r"\s*\d{4}"
+# From 3.1 on, pandas reads every number exactly and deprecates the argument. Before that its
+# default is off by one unit in the last place in most cells, which changes the fingerprint.
+_EXACT_NUMBERS: dict[str, Any] = (
+    {"float_precision": "round_trip"}
+    if tuple(int(part) for part in pd.__version__.split(".")[:2]) < (3, 1)
+    else {}
+)
 
 
 @dataclass(frozen=True)
@@ -166,7 +173,12 @@ def _parse(text: str) -> tuple[pd.DataFrame, str]:
             "every column needs a name (an empty one is fine for the date column)"
         )
     frame = pd.read_csv(
-        io.StringIO(text), sep=delimiter, decimal=decimal, skipinitialspace=True, index_col=False
+        io.StringIO(text),
+        sep=delimiter,
+        decimal=decimal,
+        skipinitialspace=True,
+        index_col=False,
+        **_EXACT_NUMBERS,
     )
     _check_header(labels, frame, decimal)
     if not labels[0]:

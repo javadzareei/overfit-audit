@@ -31,13 +31,18 @@ data snooping. Econometrica 73(4), 1237-1282.
 
 from __future__ import annotations
 
+import hashlib
+import json
+import platform
 import warnings
 from collections.abc import Hashable
+from copy import deepcopy
 from dataclasses import asdict, dataclass
 from typing import Any, Literal, TypeAlias
 
 import numpy as np
 import pandas as pd
+import scipy
 from numpy.typing import ArrayLike
 
 from overfit_audit._explain import _constant_half_note, explain
@@ -181,6 +186,97 @@ def _refuse_levels(returns: _Returns, matrix: np.ndarray) -> None:
             "pandas with equity.pct_change().iloc[1:] (add the starting capital before that if "
             "they are a running profit). If they really are returns, pass values=\"returns\""
         )
+
+
+def _fingerprint(numbers: np.ndarray, names: list[str]) -> str:
+    """SHA-256 of the names and the exact 64-bit numbers, the same on every computer."""
+    digest = hashlib.sha256(json.dumps([names, *numbers.shape]).encode("ascii"))
+    # Adding 0.0 turns -0.0 into 0.0: the two are equal but have different bytes.
+    digest.update(np.asarray(numbers + 0.0, dtype="<f8").tobytes(order="C"))
+    return digest.hexdigest()
+
+
+def _date_range(returns: _Returns) -> tuple[str | None, str | None]:
+    if not isinstance(returns, (pd.DataFrame, pd.Series)):
+        return None, None
+    index = returns.index
+    if not isinstance(index, pd.DatetimeIndex) or index.hasnans:
+        return None, None
+    ends = [index[0], index[-1]]
+    if all(end == end.normalize() for end in ends):
+        return str(ends[0].date()), str(ends[1].date())
+    return str(ends[0]), str(ends[1])
+
+
+def _made_with(
+    returns: _Returns,
+    matrix: np.ndarray,
+    trial_names: list[Hashable],
+    *,
+    benchmark: _Benchmark,
+    n_boot: int,
+    pbo_blocks: int,
+    seed: _Seed,
+    sr_variance: float | None,
+    studentize: _Studentize,
+) -> dict[str, Any]:
+    from overfit_audit import __version__  # the package imports this module first
+
+    benchmark_used: dict[str, Any]
+    if np.ndim(benchmark) == 0:
+        benchmark_used = {"kind": "constant", "value": float(np.asarray(benchmark))}
+    else:
+        series = np.asarray(benchmark, dtype=np.float64).ravel()
+        benchmark_used = {"kind": "series", "sha256": _fingerprint(series, [])}
+    if sr_variance is not None:
+        variance_from = "given"
+    else:
+        variance_from = "from the columns" if len(trial_names) > 1 else "not needed"
+    first, last = _date_range(returns)
+    return {
+        "overfit_audit": __version__,
+        "python": platform.python_version(),
+        "numpy": np.__version__,
+        "scipy": scipy.__version__,
+        "pandas": pd.__version__,
+        "seed": int(seed) if isinstance(seed, (int, np.integer)) else None,
+        "n_boot": int(n_boot),
+        "pbo_blocks": pbo_blocks,
+        "studentize": studentize,
+        "benchmark": benchmark_used,
+        "sr_variance": variance_from,
+        "table": {
+            "rows": matrix.shape[0],
+            "columns": matrix.shape[1],
+            "first": first,
+            "last": last,
+            "sha256": _fingerprint(matrix, [str(name) for name in trial_names]),
+        },
+    }
+
+
+def _made_with_line(made_with: dict[str, Any]) -> str:
+    seed = made_with["seed"]
+    draws = (
+        "no seed to write down, so the run cannot be repeated exactly"
+        if seed is None
+        else f"seed {seed}"
+    )
+    benchmark = made_with["benchmark"]
+    against = (
+        f"benchmark {benchmark['value']:g}"
+        if benchmark["kind"] == "constant"
+        else f"benchmark series {benchmark['sha256'][:12]}"
+    )
+    table = made_with["table"]
+    span = "" if table["first"] is None else f" from {table['first']} to {table['last']}"
+    return (
+        f"Made with overfit-audit {made_with['overfit_audit']} (Python {made_with['python']}, "
+        f"NumPy {made_with['numpy']}, SciPy {made_with['scipy']}, pandas {made_with['pandas']}); "
+        f"{draws}; {against}; variance of the Sharpe ratios: {made_with['sr_variance']}; "
+        f"table of {table['rows']} rows and {table['columns']} column(s){_escape_md(span)}, "
+        f"SHA-256 {table['sha256'][:12]}."
+    )
 
 
 def _small_sample_warning(n_obs: int) -> str | None:
@@ -395,6 +491,12 @@ class AuditReport:
     studentize : {"sample", "resample"}
         How SPA and StepM studentized their statistics, as passed to
         :func:`audit`.
+    made_with : dict or None
+        What is needed to run the audit again: the versions of overfit-audit,
+        Python, NumPy, SciPy and pandas, the settings, and the size, the dates and
+        a SHA-256 fingerprint of the table. ``"seed"`` is ``None`` for a generator
+        and for ``seed=None``; that run cannot be repeated exactly. Always set by
+        :func:`audit`.
     """
 
     selected: Hashable
@@ -417,6 +519,7 @@ class AuditReport:
     sharpe_vs_benchmark: SharpeDifference | None = None
     profit_concentration: ProfitConcentration | None = None
     studentize: _Studentize = "sample"
+    made_with: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize the full audit report to a JSON-safe dictionary.
@@ -453,6 +556,7 @@ class AuditReport:
                 if self.profit_concentration is not None
                 else None
             ),
+            "made_with": deepcopy(self.made_with),
         }
 
     def explain(self, *, periods_per_year: float | None = None) -> str:
@@ -583,6 +687,9 @@ class AuditReport:
             lines.append("")
             for note in self.notes:
                 lines.append(f"- {note}")
+
+        if self.made_with is not None:
+            lines.extend(["", _made_with_line(self.made_with)])
 
         return "\n".join(lines)
 
@@ -819,6 +926,19 @@ def audit(
         studentize=studentize,
     )
 
+    # The bootstrap tests above have already refused a benchmark or n_boot that does not fit.
+    made_with = _made_with(
+        returns,
+        matrix,
+        trial_names,
+        benchmark=benchmark,
+        n_boot=n_boot,
+        pbo_blocks=pbo_blocks_int,
+        seed=seed,
+        sr_variance=sr_variance,
+        studentize=studentize,
+    )
+
     benchmark_result: SharpeDifference | None = None
     benchmark_note: str | None = None
     if np.ndim(benchmark) > 0:
@@ -874,4 +994,5 @@ def audit(
         sharpe_vs_benchmark=benchmark_result,
         profit_concentration=concentration_result,
         studentize=studentize,
+        made_with=made_with,
     )

@@ -110,7 +110,7 @@ For the selected trial $s$ with per-period returns $r_{1,s}, \dots, r_{T,s}$:
   says "less than 1%". PBO still shows 0% when none of the splits count as overfit.
   The comparison with the benchmark's Sharpe ratio and the profit concentration are not in this text.
 - `AuditReport.to_dict()` returns a JSON-safe dictionary containing all summary
-  numbers, sub-results, and notes.
+  numbers, sub-results, notes, and [how the report was made](#how-the-report-was-made).
 
 ```python
 from overfit_audit import audit, nulls
@@ -119,6 +119,38 @@ returns = nulls.gbm(n_obs=400, n_assets=20, seed=0)
 result = audit(returns, n_trials=20, n_boot=1000, pbo_blocks=8, seed=0)
 print(result.to_markdown())
 ```
+
+## How the report was made
+
+`AuditReport.made_with`, the `"made_with"` block of `to_dict()` and `--json`, holds what somebody else needs to run the
+same audit again. The last line of the Markdown text gives the same facts in short, except for the settings that are in
+the table already:
+
+```json
+"made_with": {
+  "overfit_audit": "0.8.0", "python": "3.13.1", "numpy": "2.4.0", "scipy": "1.17.0", "pandas": "3.1.2",
+  "seed": 0, "n_boot": 2000, "pbo_blocks": 16, "studentize": "sample",
+  "benchmark": {"kind": "constant", "value": 0.0},
+  "sr_variance": "from the columns",
+  "table": {"rows": 750, "columns": 40, "first": "2021-01-04", "last": "2023-11-17", "sha256": "..."}
+}
+```
+
+- `seed` is `null` for a `numpy.random.Generator` and for `seed=None`. There is no number to write down then, so the run
+  cannot be repeated exactly.
+- `benchmark` is `{"kind": "series", "sha256": "..."}` when it is a series.
+- `sr_variance` says where the variance of the Sharpe ratios came from: `"from the columns"`, `"given"` (your number),
+  `"no-skill"` (the assumption `--sr-variance no-skill` of the command line) or `"not needed"` (one column and one try).
+  The number itself is `dsr.sr_variance`.
+- `first` and `last` are the dates as they stand in the file. In Python they come from a `DatetimeIndex` and are `null`
+  without one.
+- `sha256` is a fingerprint of the table: of the returns as they are audited (64-bit numbers, oldest row first) and of the
+  column names. It does not depend on separators or on the order of the rows in the file. It changes when one number or
+  one name changes, or when a column is missing. For account values and percentages it covers the returns computed from
+  them. The Markdown line shows its first 12 characters.
+
+The report does not hold the path of the file, a user name or the name of the computer. The names of columns do go into
+the report, so rename them before you pass it on if they are private.
 
 ## Run the audit in CI
 
