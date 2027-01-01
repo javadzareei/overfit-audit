@@ -283,7 +283,27 @@ def explain(report: AuditReport, *, periods_per_year: float | None = None) -> st
                 "  ",
             )
         )
+    if report.try_log is not None:
+        n_removed = int(report.try_log.get("n_removed", 0))
+        excluded = report.try_log.get("excluded") or []
+        if excluded or n_removed:
+            parts: list[str] = []
+            if excluded:
+                n_exc = len(excluded)
+                word = "try was" if n_exc == 1 else "tries were"
+                parts.append(
+                    f"{n_exc} logged {word} kept out of the aligned table and counted in "
+                    f"n_trials={tries}."
+                )
+            if n_removed:
+                word = "try was" if n_removed == 1 else "tries were"
+                parts.append(
+                    f"{n_removed} {word} removed (tombstone kept in removed/) and not counted."
+                )
+            lines.append(_fill(" ".join(parts), "- ", "  "))
 
     lines += ["", "What this does not tell you"]
     lines += [_fill(limit, "- ", "  ") for limit in LIMITS]
+    if report.try_log is not None and report.try_log.get("limit_note"):
+        lines.append(_fill(str(report.try_log["limit_note"]), "- ", "  "))
     return "\n".join(lines)

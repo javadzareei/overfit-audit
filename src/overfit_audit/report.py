@@ -417,6 +417,7 @@ class AuditReport:
     sharpe_vs_benchmark: SharpeDifference | None = None
     profit_concentration: ProfitConcentration | None = None
     studentize: _Studentize = "sample"
+    try_log: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize the full audit report to a JSON-safe dictionary.
@@ -426,7 +427,7 @@ class AuditReport:
         dict
             JSON-safe mapping containing all summary numbers and sub-results.
         """
-        return {
+        payload = {
             "selected": _json_label(self.selected),
             "n_obs": self.n_obs,
             "n_observed_trials": self.n_observed_trials,
@@ -454,6 +455,9 @@ class AuditReport:
                 else None
             ),
         }
+        if self.try_log is not None:
+            payload["try_log"] = dict(self.try_log)
+        return payload
 
     def explain(self, *, periods_per_year: float | None = None) -> str:
         """Explain the result in plain words, with its limits.

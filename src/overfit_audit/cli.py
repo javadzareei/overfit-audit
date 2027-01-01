@@ -18,17 +18,21 @@ import stat
 import sys
 import warnings
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
+
+import pandas as pd
 
 from overfit_audit import __version__
 from overfit_audit._example import example_returns
 from overfit_audit._explain import DSR_BAR, P_VALUE_BAR, PBO_BAR
 from overfit_audit._gate import missed_bars
-from overfit_audit._table import ReturnsTable, read_returns
+from overfit_audit._table import ReturnsTable, _rows_per_year, read_returns
 from overfit_audit._validation import on_its_side
 from overfit_audit.report import AuditReport, audit
 from overfit_audit.sharpe import sharpe_std_error
+from overfit_audit.trylog import TryLog
 
 __all__ = ["main"]
 
@@ -108,13 +112,16 @@ def _parser() -> argparse.ArgumentParser:
 
     run = commands.add_parser(
         "audit",
-        help="audit a CSV file of returns",
+        help="audit a CSV file of returns or a try-log folder",
         description="Audit a CSV file with one row per period and one column per strategy variant "
-        "you tried. The first line holds the names; a date column is optional.",
+        "you tried, or a TryLog folder recorded with TryLog. The first line of a CSV holds the "
+        "names; a date column is optional.",
         epilog="The result describes the backtest. It does not predict or guarantee future "
         f"results. Guide: {_DOCS}",
     )
-    run.add_argument("file", metavar="FILE", help="CSV file, or - for standard input")
+    run.add_argument(
+        "file", metavar="FILE", help="CSV file, try-log folder, or - for standard input"
+    )
     run.add_argument(
         "--n-trials",
         type=_positive_int,
@@ -289,7 +296,8 @@ def _heading(args: argparse.Namespace, table: ReturnsTable, report: AuditReport)
         if report.n_observed_trials == 1:
             tries = "1. If you tried other variants first, count them with --n-trials."
     else:
-        tries = f"{report.n_trials}, of which the file holds {report.n_observed_trials}."
+        holder = "the aligned table" if report.try_log is not None else "the file"
+        tries = f"{report.n_trials}, of which {holder} holds {report.n_observed_trials}."
     how = "" if args.selected is not None or report.n_observed_trials == 1 else (
         ", the highest Sharpe ratio in the file"
     )
@@ -354,16 +362,66 @@ def _gate_options(args: argparse.Namespace, tries: int, n_columns: int) -> dict[
     return given
 
 
-def _audit(args: argparse.Namespace) -> int:
-    table = read_returns(
-        args.file,
-        index_col=args.index_col,
-        values=args.values,
-        drop_flat=args.drop_flat,
-        all_strategies=args.all_strategies,
+def _read_try_log(
+    args: argparse.Namespace,
+) -> tuple[ReturnsTable, int, float | None, dict[str, Any], list[str]]:
+    incompatible = []
+    for attr, flag in (
+        ("index_col", "--index-col"),
+        ("values", "--values"),
+        ("all_strategies", "--all-strategies"),
+        ("drop_flat", "--drop-flat"),
+        ("n_trials", "--n-trials"),
+        ("sr_variance", "--sr-variance"),
+    ):
+        value = getattr(args, attr)
+        if value not in (None, False):
+            incompatible.append(flag)
+    if incompatible:
+        raise ValueError(
+            f"{', '.join(incompatible)} cannot be used with a try-log folder; "
+            "the log supplies its own dates, trial count and Sharpe variance"
+        )
+    frame, tries, sr_variance, summary, log_notes = TryLog(args.file).prepare()
+    first: str | None = None
+    last: str | None = None
+    rows_per_year: float | None = None
+    if isinstance(frame.index, (pd.DatetimeIndex, pd.PeriodIndex)) and len(frame.index):
+        first = str(frame.index[0])
+        last = str(frame.index[-1])
+        if isinstance(frame.index, pd.DatetimeIndex):
+            rows_per_year = _rows_per_year(pd.Series(frame.index))
+    table = ReturnsTable(
+        returns=frame,
+        first=first,
+        last=last,
+        notes=[],
+        rows_per_year=rows_per_year,
     )
-    tries, sr_variance = _count_trials(args, table)
+    return table, tries, sr_variance, summary.to_dict(), log_notes
+
+
+def _audit(args: argparse.Namespace) -> int:
+    is_log = args.file != "-" and Path(args.file).is_dir()
+    try_log_data: dict[str, Any] | None = None
+    log_notes: list[str] = []
+    if is_log:
+        table, tries, sr_variance, try_log_data, log_notes = _read_try_log(args)
+    else:
+        table = read_returns(
+            args.file,
+            index_col=args.index_col,
+            values=args.values,
+            drop_flat=args.drop_flat,
+            all_strategies=args.all_strategies,
+        )
+        tries, sr_variance = _count_trials(args, table)
     gate = _gate_options(args, tries, table.returns.shape[1])
+    if is_log and args.strict and tries > 1 and sr_variance == 0:
+        raise ValueError(
+            f"the logged tries have identical Sharpe ratios (sr_variance=0) across {tries} tries; "
+            "--strict does not accept a zero search variance"
+        )
     if table.returns.size * args.n_boot > _LARGE:
         print(
             f"overfit-audit: working on {table.returns.shape[1]} strategies with "
@@ -404,9 +462,12 @@ def _audit(args: argparse.Namespace) -> int:
             pbo_blocks=args.pbo_blocks,
             seed=args.seed,
             sr_variance=sr_variance,
-            values="returns",  # read_returns has already refused or converted account values
+            # read_returns has already refused or converted account values; TryLog checks them here.
+            values=None if is_log else "returns",
             studentize=args.studentize,
         )
+    if try_log_data is not None:
+        report = replace(report, notes=[*report.notes, *log_notes], try_log=try_log_data)
     reasons = missed_bars(report, **gate) if args.strict else None
     _show(args, table, report, reasons)
     if reasons is None:

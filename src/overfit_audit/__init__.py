@@ -12,12 +12,15 @@ from overfit_audit import (
     sharpe,
     splits,
     trials,
+    trylog,
 )
 from overfit_audit.report import audit
+from overfit_audit.trylog import TryLog
 
 __all__ = [
     "sharpe",
     "trials",
+    "trylog",
     "pbo",
     "bootstrap",
     "costs",
@@ -28,6 +31,7 @@ __all__ = [
     "report",
     "adapters",
     "audit",
+    "TryLog",
     "__version__",
 ]
 __version__ = "0.9.0"
