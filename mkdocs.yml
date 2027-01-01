@@ -25,6 +25,7 @@ nav:
   - Getting started:
       - Command line: command-line.md
       - Run all checks with audit(): report.md
+      - Try log: trylog.md
       - Conventions: conventions.md
   - Statistics:
       - Sharpe ratio tests: sharpe.md

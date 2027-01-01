@@ -58,6 +58,12 @@ equity.to_csv("trials.csv")   # then: overfit-audit audit trials.csv --values eq
 
 ## 3. Count your tries
 
+If you log runs with [`TryLog`](trylog.md) instead of exporting one CSV file,
+pass the log folder directly: `overfit-audit audit tries/`. The folder keeps
+every try and supplies its own dates, trial count and Sharpe variance, so do not
+combine it with `--index-col`, `--values`, `--all-strategies`, `--drop-flat`,
+`--n-trials` or `--sr-variance`.
+
 The question behind every number is: how many variants did you try before you picked this one? The
 command counts the columns. If you tried more, say so, because each extra try makes a lucky winner
 more likely:
