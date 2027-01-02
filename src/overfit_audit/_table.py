@@ -402,6 +402,7 @@ def read_returns(
     values: Values | None = None,
     drop_flat: bool = False,
     all_strategies: bool = False,
+    keep: str | None = None,
 ) -> ReturnsTable:
     """Read a CSV file into a ``T x N`` table of returns, oldest row first.
 
@@ -422,6 +423,9 @@ def read_returns(
     all_strategies : bool, default False
         Count a column as a strategy even when it looks like dates or row numbers,
         instead of refusing it.
+    keep : str, optional
+        Name of a column to exempt from the never-change check, such as a
+        benchmark column that is taken out of the table later.
     """
     notes: list[str] = []
     frame, decimal = _parse(_read_text(path))
@@ -470,7 +474,11 @@ def read_returns(
         raise ValueError(f"the file has {len(frame)} row(s) of returns; at least 3 are needed")
 
     array = frame.to_numpy()
-    flat = [name for i, name in enumerate(frame.columns) if np.ptp(array[:, i]) == 0]
+    flat = [
+        name
+        for i, name in enumerate(frame.columns)
+        if np.ptp(array[:, i]) == 0 and str(name) != keep
+    ]
     if flat:
         if not drop_flat or len(flat) == frame.shape[1]:
             fix = "" if len(flat) == frame.shape[1] else "; add --drop-flat to leave them out"
