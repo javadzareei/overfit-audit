@@ -1176,3 +1176,35 @@ def test_gate_checks_agree_with_reasons(tmp_path, capsys, case):
         assert gate["checks"]["pbo"]["result"] == "not_counted"
         assert "one variant" in gate["checks"]["pbo"]["why"]
         assert line == "overfit-audit: PASS"
+
+
+def test_gate_details_unused_small_sample_override(tmp_path, capsys):
+    code, data, line = _gate_json(capsys, strong(), tmp_path, "--allow-small-sample")
+    gate = data["gate"]
+    assert code == 0
+    assert gate["allow_small_sample"] is True
+    assert gate["checks"]["rows"]["result"] == "met"
+    assert line == "overfit-audit: PASS"
+
+
+def test_gate_details_moved_bar_for_skipped_pbo(tmp_path, capsys):
+    code, data, line = _gate_json(
+        capsys,
+        strong(),
+        tmp_path,
+        "--pbo-blocks",
+        "200",
+        "--allow-skipped-pbo",
+        "--max-pbo",
+        "0.4",
+        "--min-dsr",
+        "0",
+    )
+    assert code == 0
+    check = data["gate"]["checks"]["pbo"]
+    assert check["result"] == "skipped"
+    assert check["bar"] == 0.4
+    assert line == (
+        "overfit-audit: PASS (bars moved: DSR 0.0 instead of 0.95; "
+        "PBO skipped (--allow-skipped-pbo))"
+    )

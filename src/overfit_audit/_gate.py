@@ -47,6 +47,8 @@ class GateResult:
             if name not in self.checks:
                 continue
             check = self.checks[name]
+            if check["result"] in ("not_counted", "skipped"):
+                continue
             bar = check["bar"]
             default = check["default_bar"]
             if bar != default:
@@ -57,7 +59,7 @@ class GateResult:
         spa = self.checks["spa"]
         if spa["result"] == "not_counted":
             notes.append(f"DSR only; {spa['why']}")
-        if self.allow_small_sample:
+        if self.checks["rows"]["result"] == "not_counted":
             notes.append("rows not counted (--allow-small-sample)")
         if self.allow_skipped_pbo and self.checks["pbo"]["result"] == "skipped":
             notes.append("PBO skipped (--allow-skipped-pbo)")
@@ -104,7 +106,7 @@ def evaluate_gate(
         if reason is not None:
             reasons.append(reason)
 
-    if allow_small_sample:
+    if allow_small_sample and report.small_sample_warning is not None:
         record(
             "rows",
             report.n_obs,
