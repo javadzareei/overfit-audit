@@ -158,7 +158,18 @@ The bars are those of the text above, and you can move them:
 
 When the file does not hold every variant you tried, only the DSR decides, because the other checks would look better
 than they should. Asking for one of them by name is then an error. The text keeps the usual bars also when you
-move them. `--json` adds `"gate": {"strict": true, "passed": false, "reasons": [...]}`.
+move them. With `--strict --json`, `gate` keeps `strict`, `passed` and `reasons` and adds
+`checks`, a mapping of the checks to their measured `value`, effective `bar`, `default_bar`
+and `result`. The results are `met`, `missed`, `skipped` (PBO could not be computed), or
+`not_counted` (the check does not apply or was waived). `why` explains skipped or non-counted
+checks. A skipped or non-counted PBO or SPA has a null `value`; the rows check retains its
+actual row count. The Reality Check
+appears only when `--max-rc-p` is supplied, with a null `default_bar` because it is not checked
+by default. The `allow_skipped_pbo` and `allow_small_sample` booleans record the two overrides.
+
+The final PASS line names moved bars, missing variants and waived checks when applicable.
+For example, `PASS (DSR only; the file holds 1 of 50 variants)`. A regular pass with default
+bars keeps the plain `PASS` line. FAIL messages and exit codes stay unchanged.
 
 Two shortcuts would let luck pass, so `--strict` refuses them with exit code 2: fewer than 200 bootstrap draws (10
 divided by the p-value bar, if you move it), and `--sr-variance 0`.
