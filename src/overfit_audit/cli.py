@@ -24,7 +24,7 @@ from typing import Any
 from overfit_audit import __version__
 from overfit_audit._example import example_returns
 from overfit_audit._explain import DSR_BAR, P_VALUE_BAR, PBO_BAR
-from overfit_audit._gate import missed_bars
+from overfit_audit._gate import GateResult, evaluate_gate
 from overfit_audit._table import ReturnsTable, read_returns
 from overfit_audit._validation import on_its_side
 from overfit_audit.report import AuditReport, audit
@@ -407,16 +407,21 @@ def _audit(args: argparse.Namespace) -> int:
             values="returns",  # read_returns has already refused or converted account values
             studentize=args.studentize,
         )
-    reasons = missed_bars(report, **gate) if args.strict else None
-    _show(args, table, report, reasons)
-    if reasons is None:
+    gate_result = evaluate_gate(report, **gate) if args.strict else None
+    _show(args, table, report, gate_result)
+    if gate_result is None:
         return 0
-    print(f"overfit-audit: {'FAIL: ' + '; '.join(reasons) if reasons else 'PASS'}", file=sys.stderr)
+    reasons = gate_result.reasons
+    summary = "FAIL: " + "; ".join(reasons) if reasons else gate_result.pass_summary()
+    print(f"overfit-audit: {summary}", file=sys.stderr)
     return 1 if reasons else 0
 
 
 def _show(
-    args: argparse.Namespace, table: ReturnsTable, report: AuditReport, reasons: list[str] | None
+    args: argparse.Namespace,
+    table: ReturnsTable,
+    report: AuditReport,
+    gate_result: GateResult | None,
 ) -> None:
     if not (args.json or args.markdown):
         _write_output(
@@ -437,8 +442,8 @@ def _show(
         )
     if args.json:
         result = report.to_dict()
-        if reasons is not None:
-            result["gate"] = {"strict": True, "passed": not reasons, "reasons": reasons}
+        if gate_result is not None:
+            result["gate"] = gate_result.to_dict()
         _write_output(json.dumps(result, indent=2, allow_nan=False))
     else:
         _write_output(report.to_markdown())

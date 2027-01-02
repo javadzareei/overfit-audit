@@ -715,7 +715,13 @@ def test_strict_json_and_markdown(tmp_path: Path, capsys: pytest.CaptureFixture[
     path = save(strong(), tmp_path)
     assert main(["audit", path, "--strict", "--json", *FAST]) == 0
     gate = json.loads(capsys.readouterr().out)["gate"]
-    assert gate == {"strict": True, "passed": True, "reasons": []}
+    assert gate["strict"] is True
+    assert gate["passed"] is True
+    assert gate["reasons"] == []
+    assert gate["allow_skipped_pbo"] is False
+    assert gate["allow_small_sample"] is False
+    assert set(gate["checks"]) == {"rows", "dsr", "pbo", "spa"}
+    assert all(check["result"] == "met" for check in gate["checks"].values())
 
 
 def test_strict_and_the_text_agree() -> None:
@@ -760,7 +766,11 @@ def test_strict_at_the_exact_bar() -> None:
 
 def test_strict_bars_can_be_moved(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     off = ["--min-dsr", "0", "--max-pbo", "1", "--max-spa-p", "1"]
-    assert verdict(capsys, noise(), tmp_path, *off) == (0, "overfit-audit: PASS")
+    assert verdict(capsys, noise(), tmp_path, *off) == (
+        0,
+        "overfit-audit: PASS (bars moved: DSR 0.0 instead of 0.95, "
+        "PBO 1.0 instead of 0.5, SPA 1.0 instead of 0.05)",
+    )
     for option, value, reason in [
         ("--min-dsr", "0.5", r"DSR 0\.\d\d is below 0\.5"),
         ("--max-pbo", "0.25", r"PBO 0\.667 is not below 0\.25"),
@@ -812,7 +822,10 @@ def test_strict_with_missing_variants_only_checks_the_dsr(
 ) -> None:
     missing = ["--n-trials", "50", "--sr-variance", "no-skill"]
     winner = strong()[["rule_3"]]
-    assert verdict(capsys, winner, tmp_path, *missing) == (0, "overfit-audit: PASS")
+    assert verdict(capsys, winner, tmp_path, *missing) == (
+        0,
+        "overfit-audit: PASS (DSR only; the file holds 1 of 50 variants)",
+    )
     code, line = verdict(capsys, noise()[["rule_3"]], tmp_path, *missing)
     assert code == 1
     assert line.startswith("overfit-audit: FAIL: DSR ")
@@ -1013,3 +1026,153 @@ def test_periods_per_year_note_goes_to_stderr_for_json_and_markdown(
     captured = capsys.readouterr()
     assert "rows a year" not in captured.out
     assert "about 12 rows a year" in captured.err
+
+
+def _gate_json(capsys, frame, tmp_path, *options):
+    code = main(["audit", save(frame, tmp_path), "--strict", "--json", *FAST, *options])
+    captured = capsys.readouterr()
+    return code, json.loads(captured.out), captured.err.splitlines()[-1]
+
+
+def test_gate_details_moved_bars(tmp_path, capsys):
+    code, data, line = _gate_json(
+        capsys,
+        noise(),
+        tmp_path,
+        "--min-dsr",
+        "0",
+        "--max-pbo",
+        "1",
+        "--max-spa-p",
+        "1",
+    )
+    gate = data["gate"]
+    assert code == 0
+    assert gate["passed"] is True
+    assert gate["reasons"] == []
+    checks = gate["checks"]
+    for key, bar, default in [("dsr", 0, 0.95), ("pbo", 1, 0.5), ("spa", 1, 0.05)]:
+        assert checks[key]["bar"] == bar
+        assert checks[key]["default_bar"] == default
+        assert checks[key]["result"] == "met"
+    assert checks["dsr"]["value"] == data["dsr"]["probability"]
+    assert checks["pbo"]["value"] == data["pbo"]["pbo"]
+    assert checks["spa"]["value"] == data["spa"]["p_consistent"]
+    assert "bars moved" in line
+
+
+def test_gate_details_missing_variants(tmp_path, capsys):
+    code, data, line = _gate_json(
+        capsys,
+        strong()[["rule_3"]],
+        tmp_path,
+        "--n-trials",
+        "50",
+        "--sr-variance",
+        "no-skill",
+    )
+    assert code == 0
+    checks = data["gate"]["checks"]
+    assert checks["dsr"]["result"] == "met"
+    for key in ("pbo", "spa"):
+        assert checks[key]["result"] == "not_counted"
+        assert checks[key]["value"] is None
+        assert "1 of 50" in checks[key]["why"]
+    assert "DSR only" in line
+    assert "1 of 50" in line
+
+
+def test_gate_details_small_sample(tmp_path, capsys):
+    frame = noise(n_obs=25)
+    frame["rule_3"] += 0.03
+    code, data, line = _gate_json(capsys, frame, tmp_path)
+    gate = data["gate"]
+    assert code == 1
+    assert gate["checks"]["rows"] == {"value": 25, "bar": 30, "default_bar": 30, "result": "missed"}
+    assert gate["allow_small_sample"] is False
+    assert line == "overfit-audit: FAIL: 25 rows are too few to judge (--allow-small-sample)"
+    code, data, line = _gate_json(capsys, frame, tmp_path, "--allow-small-sample")
+    assert code == 0
+    assert data["gate"]["allow_small_sample"] is True
+    assert data["gate"]["checks"]["rows"]["result"] == "not_counted"
+    assert "allow-small-sample" in line
+
+
+@pytest.mark.parametrize("constant_half", [False, True])
+def test_gate_details_skipped_pbo(tmp_path, capsys, constant_half):
+    frame = strong()
+    options = ["--pbo-blocks", "200"]
+    if constant_half:
+        frame.iloc[:300, 4] = 0.0
+        options = []
+    code, data, _ = _gate_json(capsys, frame, tmp_path, *options)
+    check = data["gate"]["checks"]["pbo"]
+    assert code == 1
+    assert check["result"] == "skipped"
+    assert check["value"] is None
+    assert ("rule_4" if constant_half else "too few") in check["why"]
+    assert data["gate"]["allow_skipped_pbo"] is False
+    code, data, line = _gate_json(capsys, frame, tmp_path, *options, "--allow-skipped-pbo")
+    assert code == 0
+    assert data["gate"]["allow_skipped_pbo"] is True
+    assert data["gate"]["checks"]["pbo"]["result"] == "skipped"
+    assert "allow-skipped-pbo" in line
+
+
+@pytest.mark.parametrize(
+    "case", ["noise", "strong", "small", "missing", "skipped", "allowed", "rc", "single"]
+)
+def test_gate_checks_agree_with_reasons(tmp_path, capsys, case):
+    frame = strong() if case != "noise" else noise()
+    options = []
+    if case == "small":
+        frame = noise(n_obs=25)
+        frame["rule_3"] += 0.03
+    elif case == "missing":
+        frame = frame[["rule_3"]]
+        options = ["--n-trials", "50", "--sr-variance", "no-skill"]
+    elif case in ("skipped", "allowed"):
+        options = ["--pbo-blocks", "200"]
+        if case == "allowed":
+            options.append("--allow-skipped-pbo")
+    elif case == "rc":
+        options = ["--max-rc-p", "0"]
+    elif case == "single":
+        frame = frame[["rule_3"]]
+        options = ["--n-trials", "1"]
+
+    code, data, line = _gate_json(capsys, frame, tmp_path, *options)
+    gate = data["gate"]
+    prefixes = []
+    labels = {"dsr": "DSR", "pbo": "PBO", "spa": "SPA", "reality_check": "Reality Check"}
+    for name, check in gate["checks"].items():
+        if check["result"] == "missed":
+            if name == "rows":
+                prefixes.append(f"{check['value']} rows")
+            else:
+                prefixes.append(labels[name])
+        elif check["result"] == "skipped" and not gate["allow_skipped_pbo"]:
+            assert name == "pbo"
+            prefixes.append("PBO was skipped")
+
+    assert gate["passed"] == (not prefixes) == (code == 0)
+    assert len(gate["reasons"]) == len(prefixes)
+    assert all(
+        reason.startswith(prefix) for reason, prefix in zip(gate["reasons"], prefixes, strict=True)
+    )
+    if prefixes:
+        assert line == f"overfit-audit: FAIL: {'; '.join(gate['reasons'])}"
+    else:
+        assert line.startswith("overfit-audit: PASS")
+    if case == "rc":
+        check = gate["checks"]["reality_check"]
+        assert check["bar"] == 0
+        assert check["default_bar"] is None
+        assert check["value"] == data["reality_check"]["p_value"]
+        assert check["result"] == "missed"
+    else:
+        assert "reality_check" not in gate["checks"]
+    if case == "single":
+        assert gate["checks"]["pbo"]["result"] == "not_counted"
+        assert "one variant" in gate["checks"]["pbo"]["why"]
+        assert line == "overfit-audit: PASS"
