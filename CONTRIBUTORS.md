@@ -23,6 +23,7 @@ Maintainer: [@javadzareei](https://github.com/javadzareei)
   - [#30](https://github.com/javadzareei/overfit-audit/pull/30) Reject single-trial CSCV and warn on two-period correlations
 - [@RiyanshJaiswal](https://github.com/RiyanshJaiswal)
   - [#28](https://github.com/javadzareei/overfit-audit/pull/28) Resolve integer audit selections by column position
+  - [#70](https://github.com/javadzareei/overfit-audit/pull/70) Require full-search Sharpe variance for subset audits (merged through [#107](https://github.com/javadzareei/overfit-audit/pull/107))
 - [@limeefun](https://github.com/limeefun)
   - [#64](https://github.com/javadzareei/overfit-audit/pull/64) docs: plot the quickstart PBO diagnostics
   - [#73](https://github.com/javadzareei/overfit-audit/pull/73) Add Benjamini-Hochberg adjustment for trial p-values
@@ -47,6 +48,7 @@ Maintainer: [@javadzareei](https://github.com/javadzareei)
 - [@AndresBarriosProgramacion26](https://github.com/AndresBarriosProgramacion26)
   - [#69](https://github.com/javadzareei/overfit-audit/pull/69) docs: complete the related tools list in the README
   - [#71](https://github.com/javadzareei/overfit-audit/pull/71) docs: add a reproducible point-in-time audit cookbook
+  - [#194](https://github.com/javadzareei/overfit-audit/pull/194) fix(splits): start CPCV embargo after the last test label
 - [@ImagineNotChetng](https://github.com/ImagineNotChetng)
   - [#94](https://github.com/javadzareei/overfit-audit/pull/94) Accept targets and groups when counting time-series splits
 - [@aliang5204](https://github.com/aliang5204)
@@ -70,3 +72,13 @@ Maintainer: [@javadzareei](https://github.com/javadzareei)
   - [#156](https://github.com/javadzareei/overfit-audit/pull/156) fix: name the first nonnumeric CSV value in validation errors
 - [@AyushPaul26](https://github.com/AyushPaul26)
   - [#159](https://github.com/javadzareei/overfit-audit/pull/159) test: assert all twelve previously unchecked result fields
+- [@shi1720](https://github.com/shi1720)
+  - [#183](https://github.com/javadzareei/overfit-audit/pull/183) Distribute the inline Python type hints
+- [@Lohith2117](https://github.com/Lohith2117)
+  - [#186](https://github.com/javadzareei/overfit-audit/pull/186) Say so when --periods-per-year does not fit the dates
+- [@leofratu](https://github.com/leofratu)
+  - [#187](https://github.com/javadzareei/overfit-audit/pull/187) Reject masked and complex returns before float conversion
+  - [#188](https://github.com/javadzareei/overfit-audit/pull/188) Identify walk-forward folds emptied by label overlap
+  - [#189](https://github.com/javadzareei/overfit-audit/pull/189) Distinguish zero bootstrap hits from an exact zero in report explanations
+- [@Debykyl88](https://github.com/Debykyl88)
+  - [#199](https://github.com/javadzareei/overfit-audit/pull/199) Test bootstrap block length caps, SPA centering and tied draws

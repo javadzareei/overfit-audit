@@ -9,20 +9,25 @@
 
 ![Terminal recording: overfit-audit makes 40 skill-less trading rules, audits the best one and answers RESULT: this could be luck](https://raw.githubusercontent.com/javadzareei/overfit-audit/main/docs/demo/quickstart.gif)
 
-<sub>A real run of the offline quick start on the repository's synthetic example data. To redraw it after a change, run `vhs docs/demo/quickstart.tape` from the repository root ([VHS](https://github.com/charmbracelet/vhs)).</sub>
+<sub>A real run of the offline quick start, on made-up data.</sub>
 
 `overfit-audit` answers that with the standard statistics from the backtest-overfitting literature
 (deflated Sharpe ratio, probability of backtest overfitting, White's Reality Check, Hansen's SPA,
 Romano-Wolf StepM), plus checks for look-ahead leaks and purged walk-forward splits. It needs only
-numpy, scipy and pandas. Status: alpha (`0.8.0`).
+numpy, scipy and pandas. Status: alpha (`0.9.0`).
+
+**[Try it in your browser](https://javadzareei.github.io/overfit-audit/try/)**: press one button for an example, or choose
+your own CSV file. Nothing to install, and the file is not uploaded.
+
+On your own computer:
 
 ```bash
 pip install overfit-audit
+overfit-audit example trials.csv   # made-up returns of 40 rules without any skill
+overfit-audit audit trials.csv     # RESULT: this could be luck.
 ```
 
-Nothing to install: **[audit your own CSV file in the browser](https://javadzareei.github.io/overfit-audit/try/)**. The
-calculation runs on your computer, and the file is not uploaded. Every module has a page on the
-**[documentation site](https://javadzareei.github.io/overfit-audit/)**.
+Every module has a page on the **[documentation site](https://javadzareei.github.io/overfit-audit/)**.
 
 ### 30-second example
 
@@ -236,6 +241,8 @@ Conventions used across all modules:
   a winner ranked exactly at the median counts as overfit (`logit = 0`).
 - **Validation**: NaN, infinite values, constant series, and too-short inputs
   raise `ValueError` instead of being silently dropped or filled.
+  The return validators also reject masked values and complex numbers before
+  converting a vector or matrix to floats.
 - **Serialization**: report labels and lookahead values serialize NaN as JSON
   null and infinities as the strings "inf" and "-inf".
 
@@ -248,7 +255,11 @@ Ask `optimize()` for its heatmap and pass it on (new in 0.7.0). The
 from overfit_audit import audit
 from overfit_audit.adapters import backtesting_py
 
-stats, heatmap = bt.optimize(n1=range(5, 30, 5), n2=range(10, 70, 5), return_heatmap=True)
+stats, heatmap = bt.optimize(
+    n1=range(5, 30, 5), n2=range(10, 70, 5),
+    constraint=lambda p: p.n1 < p.n2,  # equal lengths never trade, and such a column is refused
+    return_heatmap=True,
+)
 table = backtesting_py.returns_table(bt, heatmap)   # one column for every combination tried
 print(audit(table).explain(periods_per_year=252))
 ```

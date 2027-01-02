@@ -1,0 +1,74 @@
+name: Adapter compatibility
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/adapters.yml"
+      - "src/overfit_audit/adapters/**"
+      - "tests/test_framework_adapters.py"
+      - "tests/test_framework_adapters_real.py"
+      - "pyproject.toml"
+
+permissions:
+  contents: read
+
+jobs:
+  backtesting-py:
+    name: backtesting.py adapter (real library)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OVERFIT_AUDIT_REQUIRE_REAL_ADAPTERS: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - run: pip install -e . pytest backtesting sambo scikit-learn
+      - name: Report installed versions
+        run: |
+          python - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import platform
+          from importlib.metadata import version
+
+          print("python", platform.python_version())
+          packages = ("backtesting", "sambo", "scikit-learn", "numpy", "pandas", "pytest")
+          for package in packages:
+              print(package, version(package))
+          PY
+      - run: >-
+          pytest -q tests/test_framework_adapters_real.py
+          -k backtesting_py
+
+  vectorbt:
+    name: vectorbt adapter (real library)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OVERFIT_AUDIT_REQUIRE_REAL_ADAPTERS: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - run: pip install -e . pytest vectorbt
+      - name: Report installed versions
+        run: |
+          python - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import platform
+          from importlib.metadata import version
+
+          print("python", platform.python_version())
+          for package in ("vectorbt", "numpy", "pandas", "pytest"):
+              print(package, version(package))
+          PY
+      - run: >-
+          pytest -q tests/test_framework_adapters_real.py
+          -k vectorbt

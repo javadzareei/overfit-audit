@@ -82,8 +82,14 @@ on, inclusive, so $`i \le \mathrm{label\_end}[i] < T`$. A training row is
 removed when its label span $`[i, \mathrm{label\_end}[i]]`$ overlaps the span
 of any test row. In walk-forward splits that means rows with
 $`\mathrm{label\_end}[i] \ge t_j`$. In combinatorial splits it also removes the
-rows after a test group up to the last row any of its labels use. This purge is
-applied on top of `purge` and `embargo`, not in place of them.
+rows after a test group up to the last row any of its labels use. The embargo
+is counted from that last row, so training resumes at
+$`\max(\mathrm{label\_end}[a:b]) + 1 + \mathrm{embargo}`$ for a test group
+spanning $`[a, b)`$. This purge is applied on top of `purge` and `embargo`, not
+in place of them.
+
+If this removes every training row in a walk-forward fold, `split()` raises
+`ValueError` when it reaches that fold. The error numbers folds starting at 1.
 
 If the label ends are timestamps (`t1` in Lopez de Prado's notation), convert
 them to positions with the observation index:

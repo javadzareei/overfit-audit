@@ -40,7 +40,9 @@ date,fast5_slow50,fast5_slow100,fast10_slow50
 - One column for **every variant you tried**, not only the good ones. The first line holds their names.
 - Returns, as fractions (`0.0041`) or percent (`0.41`, `0.41%`). The unit does not matter as long as
   it is the same everywhere.
-- The date column is optional. Without it, the oldest row comes first.
+- The date column is optional. Without it, the oldest row comes first. Put it first and call it `date`. Dates can also be
+  numbers, such as `20240102` or Unix seconds. A column that looks like dates or row numbers under another name is refused,
+  because as a strategy it would win the search: say what it is with `--index-col NAME` or `--all-strategies`.
 
 Account values (an equity curve) work too: add `--values equity` and they are turned into returns.
 Without it, the command refuses numbers that look like account values, because the main checks would call
@@ -124,17 +126,18 @@ The text then shows each check with the usual bar and explains it. The bars are 
 | `--sr-variance V` | Variance of the per-row Sharpe ratios of all tries, or `no-skill`. Needed when you tried more than the file holds |
 | `--selected NAME` | Audit this column instead of the one with the highest Sharpe ratio |
 | `--values returns` or `--values equity` | What the numbers are |
+| `--index-col NAME` | Name of the date column, if it is not the first one or its name does not say so |
+| `--all-strategies` | Count a column as a strategy even when it looks like dates or row numbers, for example an account that rises in every row |
 | `--benchmark X` | What the Reality Check, SPA and StepM compare with: a number per period, or `col:NAME` for a column of the file, which then does not count as a strategy (default: 0). DSR and PBO use the returns as given, also with a benchmark. See [below](#compare-with-the-market-instead-of-zero) |
-| `--index-col NAME` | Name of the date column, if it is not the first one |
 | `--drop-flat` | Leave out columns that never change, such as variants that never traded |
-| `--periods-per-year P` | Also show Sharpe ratios per year: 252 for trading days, 365 for crypto days, 12 for months |
+| `--periods-per-year P` | Also show Sharpe ratios per year: 252 for trading days, 365 for crypto days, 12 for months. If the dates in the file have a very different number of rows a year, a note says so; the yearly figures still use P |
 | `--n-boot N`, `--pbo-blocks N`, `--seed N` | As in [`audit()`](report.md) |
 | `--studentize resample` | Makes SPA and StepM more careful in short histories, at about twice their run time; as `studentize` in [`audit()`](report.md) |
 | `--markdown` | The table with all numbers |
 | `--json` | Every result, the same as `AuditReport.to_dict()` |
 | `--strict` | End with PASS or FAIL and exit code 0 or 1, see [the next section](#pass-or-fail-for-scripts-and-ci) |
 
-Large files take time: 1,000 variants with 1,250 rows took about a minute on one processor. Most of it goes into
+Large files take time: 1,000 variants with 1,250 rows took about half a minute on one processor. Most of it goes into
 the bootstrap, so `--n-boot 500` helps for a first look. Below 1,000 draws the output says
 that the StepM result is noisy. Use the default for the final answer.
 
@@ -169,7 +172,7 @@ The bars are those of the text above, and you can move them:
 | `--max-pbo X` | the PBO is X or more | 0.5 |
 | `--max-spa-p X` | the SPA p-value is X or more | 0.05 |
 | `--max-rc-p X` | the p-value of White's Reality Check is X or more | not checked |
-| `--allow-skipped-pbo` | | A PBO that was skipped for lack of rows fails |
+| `--allow-skipped-pbo` | | A PBO that was skipped fails: for lack of rows, or because a variant is constant in one half |
 | `--allow-small-sample` | | Fewer than 30 rows fail |
 
 When the file does not hold every variant you tried, only the DSR decides, because the other checks would look better

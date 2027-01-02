@@ -273,6 +273,160 @@ def test_index_col_by_name(tmp_path: Path) -> None:
         read_returns(path, index_col="day")
 
 
+# A date column must never count as a strategy
+
+DAYS = pd.bdate_range("2024-01-01", periods=120)
+UNIX = 1_704_067_200 + 86_400 * np.arange(120)
+DATE_COLUMNS = {
+    "Unix seconds": UNIX,
+    "Unix milliseconds": UNIX * 1000,
+    "Unix nanoseconds": UNIX * 10**9,
+    "Unix seconds with a fraction": UNIX + 0.25,
+    "year, month, day": DAYS.strftime("%Y%m%d").astype(int),
+    "day numbers of a spreadsheet": 45_292 + np.arange(120),
+    "spreadsheet times": 45_292 + np.arange(120) / 24,
+    "bar numbers": np.arange(120),
+}
+
+
+def equity(n_obs: int = 120) -> pd.DataFrame:
+    return (100.0 * (1.0 + noise(n_obs)).cumprod()).reset_index(drop=True).round(4)
+
+
+@pytest.mark.parametrize("newest_first", [False, True])
+@pytest.mark.parametrize("dates", DATE_COLUMNS.values(), ids=DATE_COLUMNS.keys())
+def test_numeric_dates_are_not_audited(
+    dates: Any, newest_first: bool, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    frame = equity()
+    frame.insert(0, "ts", dates)
+    if newest_first:
+        frame = frame.iloc[::-1]
+    path = save(frame, tmp_path, index=False)
+    for options in ([], ["--values", "equity"], ["--values", "equity", "--strict"]):
+        message = refused(capsys, path, *options)
+        assert "the column 'ts' looks like dates or row numbers" in message
+        assert "call it 'date', or add --index-col ts on the command line." in message
+        assert "account values" not in message
+
+    # Each way out that the message names works, and the first two give the same answer.
+    by_option = read_returns(path, index_col="ts", values="equity")
+    renamed = save(frame.rename(columns={"ts": "date"}), tmp_path, index=False)
+    by_name = read_returns(renamed, values="equity")
+    pd.testing.assert_frame_equal(by_option.returns, by_name.returns)
+    assert list(by_name.returns.columns) == [f"rule_{i}" for i in range(5)]
+    if np.min(dates) > 0:  # bar number 0 is no account value
+        path = save(frame, tmp_path, index=False)
+        kept = read_returns(path, values="equity", all_strategies=True)
+        assert list(kept.returns.columns) == ["ts", *by_name.returns.columns]
+
+
+def test_the_calendar_does_not_pass(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Noise next to Unix seconds used to end with PASS, and with 'ts' as the winner."""
+    frame = equity(500)
+    frame.insert(0, "ts", 1_700_000_000 + 86_400 * np.arange(500))
+    arguments = ["audit", save(frame, tmp_path, index=False), "--values", "equity", "--strict"]
+    assert main([*arguments, *FAST, "--n-boot", "2000"]) == 2
+    assert main([*arguments, *FAST, "--n-boot", "2000", "--index-col", "ts"]) == 1
+    assert "FAIL" in capsys.readouterr().err
+    # The trap is real: only a user who insists gets there.
+    assert main([*arguments, *FAST, "--n-boot", "2000", "--all-strategies"]) == 0
+    assert "Audited: 'ts'" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("repeated", [False, True])
+@pytest.mark.parametrize("dates", ["Unix seconds", "year, month, day"])
+def test_dates_out_of_order_or_repeated_are_not_audited(
+    dates: str, repeated: bool, tmp_path: Path
+) -> None:
+    frame = equity()
+    order = np.arange(120) // 2 if repeated else np.random.default_rng(0).permutation(120)
+    frame.insert(0, "trade_date", np.asarray(DATE_COLUMNS[dates])[order])
+    path = save(frame, tmp_path, index=False)
+    with pytest.raises(ValueError, match="'trade_date' looks like dates"):
+        read_returns(path)
+    with pytest.raises(ValueError, match="more than once" if repeated else "not in order"):
+        read_returns(path, index_col="trade_date")
+
+
+def test_dates_with_a_decimal_comma_are_not_audited(tmp_path: Path) -> None:
+    frame = equity()
+    seconds = 1_700_000_000.5 + 60 * np.arange(120)
+    frame.insert(0, "ts", [f"{second:.1f}".replace(".", ",") for second in seconds])
+    path = save(frame, tmp_path, index=False, sep=";", decimal=",")
+    with pytest.raises(ValueError, match="'ts' looks like dates"):
+        read_returns(path)
+
+
+def test_a_strategy_called_index_is_not_a_row_counter(tmp_path: Path) -> None:
+    frame = noise().reset_index()
+    frame.insert(1, "index", np.tile([0, 1], 60))  # steps of one, but up and down
+    path = save(frame, tmp_path, index=False)
+    table = read_returns(path, index_col="date")
+    assert list(table.returns.columns) == ["index", *noise().columns]
+    assert table.notes == []
+    frame["index"] = np.arange(120)[::-1]
+    table = read_returns(save(frame, tmp_path, index=False), index_col="date")
+    assert list(table.returns.columns) == list(noise().columns)
+    assert table.notes == ["A column that only counts the rows was left out."]
+
+
+def test_dates_behind_the_row_numbers_of_pandas(tmp_path: Path) -> None:
+    frame = equity()
+    frame.insert(0, "open time", DATE_COLUMNS["Unix milliseconds"])
+    path = save(frame, tmp_path)  # to_csv() without index=False: an unnamed column comes first
+    with pytest.raises(ValueError, match="'open time' looks like .* --index-col \"open time\""):
+        read_returns(path)
+    table = read_returns(path, index_col="open time", values="equity")
+    assert list(table.returns.columns) == [f"rule_{i}" for i in range(5)]
+    assert table.first == str(DATE_COLUMNS["Unix milliseconds"][1])
+    assert "A column that only counts the rows was left out." in table.notes
+
+
+def test_second_date_column(tmp_path: Path) -> None:
+    frame = noise().assign(unix=UNIX)
+    with pytest.raises(ValueError, match="'unix' looks like .* Take it out of the file"):
+        read_returns(save(frame, tmp_path))
+    months = noise().assign(month=noise().index.month)  # goes 1, 1, ..., 2, 2, ...
+    with pytest.raises(ValueError, match="'month' looks like dates"):
+        read_returns(save(months, tmp_path))
+
+
+def test_strategies_are_not_taken_for_dates(tmp_path: Path) -> None:
+    rng = np.random.default_rng(3)
+    steps = rng.normal(0.0004, 0.01, size=(250, 60))
+    won = np.zeros((250, 3))
+    won[[40, 90, 200], [0, 1, 2]] = 500
+    columns = {
+        "returns": pd.DataFrame(steps),
+        "whole percent": pd.DataFrame(np.round(100 * steps) + (np.arange(250) == 5)[:, None]),
+        "account in cents": pd.DataFrame(10_000 * np.cumprod(1 + steps, axis=0)).round(2),
+        "account in whole units": pd.DataFrame(50_000 * np.cumprod(1 + steps, axis=0)).round(),
+        "account of a billion": pd.DataFrame(2e9 * np.cumprod(1 + steps, axis=0)).round(-3),
+        "account of 20 million": pd.DataFrame(20_240_000 * np.cumprod(1 + steps, axis=0)).round(),
+        "one winning trade": pd.DataFrame(10_000 + np.cumsum(won, axis=0)),
+        "one winning trade, large": pd.DataFrame(2e9 + 60_000 * np.cumsum(won, axis=0)),
+    }
+    for name, frame in columns.items():
+        for text in ("%.10g", "%d") if (frame % 1 == 0).all(axis=None) else ("%.10g",):
+            path = save(frame.add_prefix("rule_"), tmp_path, index=False, float_format=text)
+            kind: Any = "returns" if frame.min().min() < 0 else "equity"
+            table = read_returns(path, values=kind)
+            assert table.returns.shape[1] == frame.shape[1], name
+            assert table.first is None, name
+
+
+def test_an_account_that_never_falls_needs_a_word(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    frame = equity()
+    frame.insert(0, "steady", 10_000 + 7 * np.arange(120))
+    path = save(frame, tmp_path, index=False)
+    assert "add --all-strategies" in refused(capsys, path, "--values", "equity")
+    text = answer(capsys, path, "--values", "equity", "--all-strategies")
+    assert "strategies: 6" in text
+
+
 # Files that are refused
 
 
@@ -628,6 +782,20 @@ def test_strict_does_not_pass_a_skipped_pbo(
     assert verdict(capsys, strong(), tmp_path, *blocks, "--allow-skipped-pbo")[0] == 0
 
 
+def test_strict_names_a_variant_that_is_constant_in_a_half(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    frame = strong()
+    frame.iloc[:300, 4] = 0.0  # rule_4 starts to trade halfway through
+    code, line = verdict(capsys, frame, tmp_path)
+    assert code == 1
+    assert line == (
+        "overfit-audit: FAIL: PBO was skipped, because 'rule_4' did not vary in one half of its "
+        "rows (--allow-skipped-pbo)"
+    )
+    assert verdict(capsys, frame, tmp_path, "--allow-skipped-pbo")[0] == 0
+
+
 def test_strict_does_not_pass_a_small_sample(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -765,6 +933,19 @@ def test_every_text_has_the_limits_and_no_promise(shift: float) -> None:
         assert promise not in text.lower()
 
 
+def test_explain_zero_bootstrap_hits_and_zero_overfit_splits() -> None:
+    report = audit(strong(), n_boot=1000, pbo_blocks=4)
+    assert report.pbo is not None
+    report = replace(
+        report,
+        spa=replace(report.spa, p_lower=0.0, p_consistent=0.0),
+        pbo=replace(report.pbo, pbo=0.0),
+    )
+    text = unwrapped(report.explain())
+    assert "would still come up in less than 1% of cases" in text
+    assert "ranking on the other in 0% of them" in text
+
+
 def test_explain_rounds_against_the_reader() -> None:
     from overfit_audit._explain import _p_value, _percent, _score
 
@@ -858,3 +1039,52 @@ def test_benchmark_refuses_an_unknown_column_and_a_bad_number(
     assert "there is no column 'nope' in the file" in message
     message = refused(capsys, path, "--benchmark", "nonsense")
     assert "--benchmark takes a number or col:NAME, not 'nonsense'" in message
+@pytest.mark.parametrize(
+    ("index", "note"),
+    [
+        (pd.date_range("2015-01-01", periods=120, freq="MS", name="date"), "about 12 rows a year"),
+        (pd.date_range("2023-01-01", periods=730, name="date"), "about 365 rows a year"),
+        (
+            pd.date_range("2024-01-01", periods=4800, freq=pd.Timedelta(hours=1), name="date"),
+            "about 8,766 rows a year",
+        ),
+        (pd.bdate_range("2022-01-03", periods=750, name="date"), None),
+        (pd.date_range("2024-01-01", periods=60, name="date"), None),
+    ],
+)
+def test_periods_per_year_note(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], index: pd.DatetimeIndex, note: str | None
+) -> None:
+    frame = noise(n_obs=len(index))
+    frame.index = index
+    text = answer(capsys, save(frame, tmp_path), "--periods-per-year", "252")
+    if note is None:
+        assert "rows a year" not in text
+    else:
+        assert note in text
+        assert "--periods-per-year says 252" in text
+
+
+def test_periods_per_year_note_without_dates(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = save(noise(n_obs=120), tmp_path, index=False)
+    text = answer(capsys, path, "--periods-per-year", "252")
+    assert "rows a year" not in text
+
+
+def test_periods_per_year_note_goes_to_stderr_for_json_and_markdown(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    frame = noise(n_obs=120)
+    frame.index = pd.date_range("2015-01-01", periods=120, freq="MS", name="date")
+    path = save(frame, tmp_path)
+    plain = json.loads(answer(capsys, path, "--json"))
+    assert main(["audit", path, "--periods-per-year", "252", "--json", *FAST]) == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == plain
+    assert "about 12 rows a year" in captured.err
+    assert main(["audit", path, "--periods-per-year", "252", "--markdown", *FAST]) == 0
+    captured = capsys.readouterr()
+    assert "rows a year" not in captured.out
+    assert "about 12 rows a year" in captured.err

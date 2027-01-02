@@ -5,7 +5,7 @@
 `overfit_audit.adapters.vectorbt` takes a vectorbt portfolio that holds a whole parameter search and gives you the
 table that `audit()` reads. vectorbt is not a dependency of `overfit-audit` and is never imported by it.
 
-Tested with vectorbt 1.2.2. vectorbt PRO is a separate product and was not tested.
+Tested with vectorbt 1.2.3. vectorbt PRO is a separate product and was not tested.
 
 ## Audit a parameter grid
 

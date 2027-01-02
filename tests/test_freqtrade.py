@@ -359,3 +359,63 @@ def test_zip_member_size_is_checked_before_reading(
     monkeypatch.setattr(freqtrade, "MAX_EXPORT_BYTES", 100_000)
     with pytest.raises(ValueError, match="byte limit"):
         freqtrade.load_backtest(archive)
+
+
+# Fixtures written by the tagged 2026.11 release (see tests/fixtures/freqtrade/README.md).
+
+BT2026_ZIP = FIXTURES / "backtest-result-2026-12-29_01-19-42.zip"
+HYPEROPT2026_FILE = FIXTURES / "strategy_SyntheticTrend_2026-12-29_01-20-02.fthypt"
+
+
+def _release_summary() -> dict:
+    import zipfile as _zipfile
+
+    with _zipfile.ZipFile(BT2026_ZIP) as zf:
+        name = next(n for n in zf.namelist() if n.endswith(".json") and "_config" not in n)
+        data = json.loads(zf.read(name))
+    return data["strategy"]["SyntheticTrend"]
+
+
+def test_release_backtest_export_fixture() -> None:
+    tables = freqtrade.load_backtest(BT2026_ZIP)
+    assert set(tables) == {"SyntheticTrend"}
+    trend = tables["SyntheticTrend"]
+    summary = _release_summary()
+    assert len(trend) == summary["total_trades"]
+    assert isinstance(trend["open_date"].dtype, pd.DatetimeTZDtype)
+    assert isinstance(trend["close_date"].dtype, pd.DatetimeTZDtype)
+    assert str(trend["close_date"].dt.tz) == "UTC"
+
+
+def test_release_daily_returns_reconcile_with_total_profit() -> None:
+    summary = _release_summary()
+    trades = freqtrade.load_backtest(BT2026_ZIP)["SyntheticTrend"]
+    ret = freqtrade.daily_returns(trades, starting_balance=1000.0, tz="UTC")
+
+    final = 1000.0 * float(np.prod(1.0 + ret.to_numpy()))
+    assert final == pytest.approx(summary["final_balance"], rel=1e-9)
+    assert final / 1000.0 - 1.0 == pytest.approx(summary["profit_total"], rel=1e-9)
+    # The realised PnL sums agree with the export too.
+    assert float(trades["profit_abs"].sum()) == pytest.approx(
+        summary["final_balance"] - summary["starting_balance"], rel=1e-9
+    )
+
+
+def test_release_hyperopt_fixture_written_by_the_release() -> None:
+    records = [
+        json.loads(line)
+        for line in HYPEROPT2026_FILE.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert records
+    for record in records:
+        assert record["fthypt_fileversion"] == 2
+        # Fields the 2026.11 release adds and the adapter does not read.
+        assert "params_not_optimized" in record
+        assert "results_explanation" in record
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        df = freqtrade.load_hyperopt(HYPEROPT2026_FILE)
+    assert df["epoch"].tolist() == sorted(df["epoch"].tolist())
+    assert df["loss"].notna().all()
