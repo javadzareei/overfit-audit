@@ -65,6 +65,8 @@ overfit-audit audit trials.csv --benchmark 0.0008
 The benchmark column does not count as a strategy, and with `--values equity` it is converted like
 the other columns. DSR and PBO use the returns as given, also with a benchmark; a Sharpe-ratio test
 of the audited rule against the benchmark series is added when the benchmark is a column. The
+of the audited rule against the benchmark series is added when the benchmark is a column. A
+constant column such as a cash return works as a benchmark even without `--drop-flat`. The
 browser page does not have this option yet; in Python, `audit(returns, benchmark=market)` does the
 same thing.
 
@@ -129,6 +131,8 @@ The text then shows each check with the usual bar and explains it. The bars are 
 | `--index-col NAME` | Name of the date column, if it is not the first one or its name does not say so |
 | `--all-strategies` | Count a column as a strategy even when it looks like dates or row numbers, for example an account that rises in every row |
 | `--benchmark X` | What the Reality Check, SPA and StepM compare with: a number per period, or `col:NAME` for a column of the file, which then does not count as a strategy (default: 0). DSR and PBO use the returns as given, also with a benchmark. See [below](#compare-with-the-market-instead-of-zero) |
+| `--benchmark X` | What the Reality Check, SPA and StepM compare with: a number per period, or `col:NAME` for a column of the file, which then does not count as a strategy (default: 0). DSR and PBO use the returns as given, also with a benchmark. See [Compare with the market instead of zero](#compare-with-the-market-instead-of-zero) |
+| `--index-col NAME` | Name of the date column, if it is not the first one |
 | `--drop-flat` | Leave out columns that never change, such as variants that never traded |
 | `--periods-per-year P` | Also show Sharpe ratios per year: 252 for trading days, 365 for crypto days, 12 for months. If the dates in the file have a very different number of rows a year, a note says so; the yearly figures still use P |
 | `--n-boot N`, `--pbo-blocks N`, `--seed N` | As in [`audit()`](report.md) |

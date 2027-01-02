@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Without it, the text says that the comparison is with a return of 0. DSR and PBO use the returns as
   given, also with a benchmark.
 
+<<<<<<< HEAD
 - `docs/false-alarms.md` now also shows how often real skill is missed: with 50 variants and one year of daily data,
   even a true Sharpe ratio of 3 a year reaches a DSR of 0.95 in only 7 to 48 of 100 searches. The study is
   `benchmarks/false_alarms.py --power`, its rates are in `benchmarks/missed_skill.json`. The package itself did not change.
@@ -89,6 +90,8 @@ For all other tables, every number is the same as in 0.8.0.
   name is not a usual one like `date` or `time`, and `--strict` can pass because of it. Name the column with
   `--index-col` ([#166](https://github.com/javadzareei/overfit-audit/issues/166)).
 
+=======
+>>>>>>> origin/hermes/cli-benchmark
 ## [0.8.0] - 2026-12-24
 
 You can now see how often luck passes each check, make the SPA and StepM tests much harder to fool in short histories,

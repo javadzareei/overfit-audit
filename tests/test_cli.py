@@ -1088,3 +1088,49 @@ def test_periods_per_year_note_goes_to_stderr_for_json_and_markdown(
     captured = capsys.readouterr()
     assert "rows a year" not in captured.out
     assert "about 12 rows a year" in captured.err
+
+
+
+
+def test_benchmark_column_may_be_constant(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    frame = bull_market()
+    frame["cash"] = 0.0
+    path = save(frame, tmp_path)
+    text = answer(capsys, path, "--benchmark", "col:cash")
+    assert "strategies: 5" in text
+    assert "Benchmark: the column 'cash', which does not count as a strategy" in text
+
+
+def test_benchmark_column_may_be_constant_with_drop_flat(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    frame = bull_market()
+    frame["cash"] = 0.0
+    path = save(frame, tmp_path)
+    text = answer(capsys, path, "--drop-flat", "--benchmark", "col:cash")
+    assert "strategies: 5" in text
+    assert "Benchmark: the column 'cash'" in text
+
+
+def test_benchmark_column_kept_while_flat_strategies_are_dropped(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    frame = bull_market()
+    frame["idle"] = 0.0
+    frame["cash"] = 0.0
+    path = save(frame, tmp_path)
+    text = answer(capsys, path, "--drop-flat", "--benchmark", "col:cash")
+    assert "strategies: 5" in text
+    assert "Benchmark: the column 'cash'" in text
+
+
+def test_benchmark_column_is_the_only_column(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    frame = bull_market()[["market"]].rename(columns={"market": "cash"})
+    path = save(frame, tmp_path)
+    text = refused(capsys, path, "--benchmark", "col:cash")
+    assert "only column of returns" in text
+

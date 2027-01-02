@@ -313,6 +313,11 @@ def _benchmark(
             raise ValueError(f"there is no column {name!r} in the file{hint}")
         series = table.returns[name]
         table = replace(table, returns=table.returns.drop(columns=[name]))
+        if table.returns.shape[1] == 0:
+            raise ValueError(
+                f"the benchmark column {name!r} is the only column of returns in the file; "
+                "--benchmark compares strategies with it, and there is no strategy left"
+            )
         table.notes.append(
             f"Benchmark: the column {name!r}, which does not count as a strategy. DSR and PBO "
             "use the returns as given, also with a benchmark."
@@ -406,13 +411,20 @@ def _gate_options(args: argparse.Namespace, tries: int, n_columns: int) -> dict[
     return given
 
 
+def _benchmark_column(spec: str | None) -> str | None:
+    """Name of the benchmark column for a ``col:NAME`` spec, else None."""
+    return spec[4:] if spec is not None and spec.startswith("col:") else None
+
+
 def _audit(args: argparse.Namespace) -> int:
+    keep = _benchmark_column(args.benchmark)
     table = read_returns(
         args.file,
         index_col=args.index_col,
         values=args.values,
         drop_flat=args.drop_flat,
         all_strategies=args.all_strategies,
+        keep=keep,
     )
     table, benchmark = _benchmark(args, table)
     tries, sr_variance = _count_trials(args, table)
